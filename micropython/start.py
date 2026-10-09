@@ -1,0 +1,65 @@
+"""Uruchomienie aplikacji.
+
+Z Shella Thonny:
+
+    import start
+    start.run()
+
+Wątki startują z opóźnieniem, żeby Thonny zdążył domknąć execute_source.
+Jak pada zaraz po starcie — wyłącz WiFi na czas debugu: config.START_WEBSERVER = False
+"""
+
+import _thread
+import time
+
+import config
+
+_started = False
+
+
+def _log(*args):
+    if config.VERBOSE:
+        print(*args)
+
+
+def _spawn_threads():
+    # Oddaj REPL / protokół Thonny zanim ruszimy WiFi i pętle.
+    time.sleep_ms(800)
+
+    if config.START_GIF:
+        from app.gif import loop as gif_loop
+
+        _thread.start_new_thread(gif_loop, ())
+        _log("thread gif")
+
+    if config.START_MARKER:
+        from app.marker import loop as marker_loop
+
+        _thread.start_new_thread(marker_loop, ())
+        _log("thread marker")
+
+    if config.START_WEBSERVER:
+        # WiFi na S3 + USB często zabija CDC — na końcu i po pauzie.
+        time.sleep_ms(300)
+        from app.webserver import loop as server_loop
+
+        _thread.start_new_thread(server_loop, ())
+        _log("thread webserver")
+
+
+def run():
+    global _started
+    if _started:
+        print("start: already running")
+        return
+    _started = True
+
+    from hw import display
+    from hw import ram
+
+    display.init()
+    ram.init()
+
+    _thread.stack_size(1024 * 24)
+    _thread.start_new_thread(_spawn_threads, ())
+    print("start: ok")
