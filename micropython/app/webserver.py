@@ -51,7 +51,7 @@ def loop():
 
         if action == "LIST":
             payload = json.dumps(
-                {"files": os.listdir("/sd"), "current": read_path()}
+                {"files": os.listdir("/sd"), "current": read_path()[0]}
             )
             _ok(server, payload, "application/json")
             return

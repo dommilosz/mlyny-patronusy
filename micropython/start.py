@@ -5,6 +5,13 @@ Z Shella Thonny:
     import start
     start.run()
 
+Sterowanie playerem z REPL (po starcie):
+
+    start.ls()
+    start.play("test.bin")
+    start.play("drawing.pgm")
+    start.now()
+
 Wątki startują z opóźnieniem, żeby Thonny zdążył domknąć execute_source.
 Jak pada zaraz po starcie — wyłącz WiFi na czas debugu: config.START_WEBSERVER = False
 """
@@ -20,6 +27,24 @@ _started = False
 def _log(*args):
     if config.VERBOSE:
         print(*args)
+
+
+def play(name):
+    from app.gif import play as _play
+
+    return _play(name)
+
+
+def now():
+    from app.gif import now as _now
+
+    return _now()
+
+
+def ls():
+    from app.gif import ls as _ls
+
+    return _ls()
 
 
 def _spawn_threads():
@@ -63,3 +88,4 @@ def run():
     _thread.stack_size(1024 * 24)
     _thread.start_new_thread(_spawn_threads, ())
     print("start: ok")
+    print("repl: start.ls()  start.play('plik.bin')  start.now()")

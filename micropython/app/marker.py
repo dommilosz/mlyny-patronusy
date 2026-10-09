@@ -1,11 +1,11 @@
-"""Szuka markera aż do pierwszego LOCK, zapisuje PGM i rysuje na ekranie."""
+"""Szuka markera aż do pierwszego LOCK, zapisuje PGM i przełącza player."""
 
 from time import ticks_diff, ticks_ms
 import time
 
 import config
 import mlyny
-from app.draw_pgm import draw_pgm
+from app.drawing import io_lock
 from hw import camera
 from hw import sd
 
@@ -19,7 +19,7 @@ def _save_pgm(path, buf, w, h):
 
 
 def seek_once():
-    """Szuka markera, zapisuje drawing.pgm. Zwraca True przy sukcesie."""
+    """Szuka markera, zapisuje drawing.pgm, każe playerowi go pokazać."""
     sd.init()
     cam = camera.get("gray")
     print("SEEK until first marker…")
@@ -50,10 +50,20 @@ def seek_once():
             continue
 
         print("LOCK", msg)
-        _save_pgm(config.DRAWING_PGM, drawing, config.FRAME, config.FRAME)
+        # Jeden lock: zapis SD + current.txt — bez równoległego SPI/SD z playera
+        from app.gif import change_gif
+
+        io_lock.acquire()
+        try:
+            _save_pgm(config.DRAWING_PGM, drawing, config.FRAME, config.FRAME)
+            change_gif("drawing.pgm", _locked=True)
+        except Exception as e:
+            print("LOCK save/play", e)
+        finally:
+            io_lock.release()
         return True
 
 
 def loop():
     seek_once()
-    draw_pgm(config.DRAWING_PGM)
+    # rysuje wyłącznie wątek playera (change_gif → drawing.pgm)
