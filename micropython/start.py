@@ -64,12 +64,18 @@ def _spawn_threads():
         _log("thread marker")
 
     if config.START_WEBSERVER:
-        # WiFi na S3 + USB często zabija CDC — na końcu i po pauzie.
+        # WiFi najpierw w tym wątku, potem HTTP — bez race na wlan.connect
         time.sleep_ms(300)
+        from hw import wifi
+
+        ip = wifi.connect(prefer_sta=True)
+        _log("wifi", ip)
         from app.webserver import loop as server_loop
 
         _thread.start_new_thread(server_loop, ())
         _log("thread webserver")
+        if ip:
+            print("web: http://%s/" % ip)
 
 
 def run():
@@ -89,3 +95,5 @@ def run():
     _thread.start_new_thread(_spawn_threads, ())
     print("start: ok")
     print("repl: start.ls()  start.play('plik.bin')  start.now()")
+    if config.START_WEBSERVER:
+        print("web: włączony (http://<ip>/ po WiFi)")

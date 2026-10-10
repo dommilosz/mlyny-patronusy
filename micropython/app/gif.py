@@ -90,8 +90,8 @@ def now():
     return name
 
 
-def ls():
-    """REPL: pliki .bin / .pgm na /sd."""
+def list_media():
+    """Lista .bin / .pgm na /sd (bez printów)."""
     import os
 
     sd.init()
@@ -100,8 +100,30 @@ def ls():
         low = n.lower()
         if low.endswith(".bin") or low.endswith(".pgm"):
             out.append(n)
-            print(n)
     return out
+
+
+def ls():
+    """REPL: wypisz media na /sd."""
+    out = list_media()
+    for n in out:
+        print(n)
+    return out
+
+
+def info():
+    """Stan playera do API/REPL."""
+    from app import status as st
+
+    name, token = read_path()
+    return {
+        "wanted": name,
+        "token": token,
+        "loaded": _loaded,
+        "kind": getattr(_player, "kind", None),
+        "idle": st.is_idle(),
+        "msg": st.get()[0],
+    }
 
 
 def _close_player():

@@ -8,7 +8,7 @@ AUTORUN = False
 START_GIF = True
 START_MARKER = True
 # False przy pracy w Thonny (WiFi bywa zabójcze dla USB-CDC).
-START_WEBSERVER = False
+START_WEBSERVER = True
 
 # Mniej printów z wątków (mniej śmieci na UART / Thonny).
 VERBOSE = False

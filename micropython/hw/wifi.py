@@ -1,9 +1,12 @@
+import _thread
 import network
 import time
 
 import config
 from hw import sd
 from app import status
+
+_lock = _thread.allocate_lock()
 
 
 def _read_sta_credentials():
@@ -20,41 +23,76 @@ def _read_sta_credentials():
         return b"", b""
 
 
+def _sta():
+    sta_if = getattr(network, "STA_IF", None)
+    if sta_if is None:
+        sta_if = network.WLAN.IF_STA
+    return network.WLAN(sta_if)
+
+
+def _ip_of(wlan):
+    try:
+        addr = wlan.ipconfig("addr4")
+        ip = addr[0] if isinstance(addr, (tuple, list)) else addr
+    except Exception:
+        ip = wlan.ifconfig()[0]
+    if isinstance(ip, bytes):
+        ip = ip.decode()
+    return str(ip)
+
+
+def sta_ip():
+    """IP STA jeśli już połączone, inaczej None (bez connect)."""
+    try:
+        wlan = _sta()
+        if wlan.active() and wlan.isconnected():
+            return _ip_of(wlan)
+    except Exception:
+        pass
+    return None
+
+
 def connect_sta(timeout_s=None):
     """Łączy do routera wg /sd/wifi.txt. Zwraca IP albo None."""
     if timeout_s is None:
         timeout_s = config.WIFI_TIMEOUT_S
 
-    ssid, pwd = _read_sta_credentials()
-    status.set("WIFI CONN")
-    if config.VERBOSE:
-        print("wifi sta →", ssid)
+    _lock.acquire()
+    try:
+        existing = sta_ip()
+        if existing:
+            return existing
 
-    sta_if = getattr(network, "STA_IF", None)
-    if sta_if is None:
-        sta_if = network.WLAN.IF_STA
-    wlan = network.WLAN(sta_if)
-    wlan.active(True)
-    if not wlan.isconnected():
-        status.set("WIFI CONN %s" % ssid)
-        wlan.connect(ssid, pwd)
-        for _ in range(timeout_s):
-            if wlan.isconnected():
-                break
-            time.sleep(1)
+        ssid, pwd = _read_sta_credentials()
+        status.set("WIFI CONN")
+        if config.VERBOSE:
+            print("wifi sta →", ssid)
 
-    if wlan.isconnected():
-        try:
-            ip = wlan.ipconfig("addr4")
-        except Exception:
-            ip = wlan.ifconfig()[0]
-        print("wifi sta ok", ip)
-        status.set("WIFI SUCC %s %s" % (ssid, ip), "1")
-        return ip
+        wlan = _sta()
+        wlan.active(True)
+        if not wlan.isconnected():
+            status.set("WIFI CONN %s" % ssid)
+            try:
+                wlan.connect(ssid, pwd)
+            except OSError:
+                # równoległy connect / już w trakcie
+                pass
+            for _ in range(timeout_s):
+                if wlan.isconnected():
+                    break
+                time.sleep(1)
 
-    print("wifi sta err")
-    status.set("WIFI CONN ERR")
-    return None
+        if wlan.isconnected():
+            ip = _ip_of(wlan)
+            print("wifi sta ok", ip)
+            status.set("WIFI SUCC %s %s" % (ssid, ip), "1")
+            return ip
+
+        print("wifi sta err")
+        status.set("WIFI CONN ERR")
+        return None
+    finally:
+        _lock.release()
 
 
 def start_ap(ssid=None, password=None):
@@ -69,6 +107,8 @@ def start_ap(ssid=None, password=None):
     ap.config(essid=ssid, password=password, authmode=network.AUTH_WPA_WPA2_PSK)
     time.sleep_ms(500)
     ip = ap.ifconfig()[0]
+    if isinstance(ip, bytes):
+        ip = ip.decode()
     print("wifi ap ok SSID=%s http://%s/" % (ssid, ip))
     return ip
 
