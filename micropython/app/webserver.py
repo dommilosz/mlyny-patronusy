@@ -130,8 +130,10 @@ def _send_file(server, path, content_type=None, encoding=None):
         return _err(server, "not found", 404)
     if content_type is None:
         content_type = "application/octet-stream"
+        # ignoruj końcówkę .gz przy doborze MIME
+        logical = path[:-3] if path.endswith(".gz") else path
         for ext, mime in _MIME.items():
-            if path.endswith(ext):
+            if logical.endswith(ext):
                 content_type = mime
                 break
     extra = ""
@@ -165,8 +167,15 @@ def _handle_static(server, request):
     name = path.lstrip("/")
     if name not in _STATIC_JS:
         return _err(server, "not found", 404)
-    # blokada path traversal — tylko whitelist
-    _send_file(server, "%s/%s" % (_WWW, name))
+    # preferuj .gz (Content-Encoding: gzip), fallback na surowy plik
+    gz = "%s/%s.gz" % (_WWW, name)
+    raw = "%s/%s" % (_WWW, name)
+    try:
+        os.stat(gz)
+        return _send_file(server, gz, "application/javascript; charset=utf-8", encoding="gzip")
+    except OSError:
+        pass
+    _send_file(server, raw, "application/javascript; charset=utf-8")
 
 
 def _handle_status(server, request):

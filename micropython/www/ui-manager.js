@@ -1,12 +1,17 @@
 function showResult(message) {
-  document.getElementById("result").textContent = message;
+  const el = document.getElementById("toast");
+  el.textContent = message || "";
+  el.className = "msg ok";
 }
 
 function showError(message) {
-  document.getElementById("error").textContent = message;
+  const el = document.getElementById("toast");
+  el.textContent = message || "";
+  el.className = "msg err";
 }
 
 function clearMessages() {
-  document.getElementById("result").textContent = "";
-  document.getElementById("error").textContent = "";
+  const el = document.getElementById("toast");
+  el.textContent = "";
+  el.className = "msg";
 }

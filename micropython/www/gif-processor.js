@@ -130,12 +130,9 @@ async function previewGif() {
   const canvas = document.getElementById("canvas");
   const ctx = canvas.getContext("2d");
   const maxFrames = parseInt(document.getElementById("maxFrames").value);
-  const errorDiv = document.getElementById("error");
-  const resultDiv = document.getElementById("result");
-
-  if (!gifInput.files[0]) return alert("Wybierz plik .gif");
+  if (!gifInput.files[0]) return showError("Wybierz plik GIF");
   if (typeof GIF === "undefined") {
-    if (errorDiv) errorDiv.textContent = "Brak gifuct-js (GIF)";
+    showError("Brak biblioteki gifuct-js");
     return;
   }
 
@@ -143,8 +140,8 @@ async function previewGif() {
     clearTimeout(previewTimeout);
     previewTimeout = null;
   }
-  if (errorDiv) errorDiv.textContent = "";
-  if (resultDiv) resultDiv.textContent = "Ładowanie podglądu…";
+  clearMessages();
+  showResult("Ładowanie podglądu…");
 
   try {
     const arrayBuffer = await gifInput.files[0].arrayBuffer();
@@ -162,12 +159,11 @@ async function previewGif() {
 
     const infoDiv = document.createElement("div");
     infoDiv.id = "gifInfo";
-    infoDiv.style.cssText =
-      "margin-top: 1em; padding: 1em; background-color: #e7f3ff; border-radius: 4px; border-left: 4px solid #007bff;";
+    infoDiv.className = "gif-info";
     infoDiv.innerHTML =
-      "<strong>Informacje o GIF:</strong><br>" +
-      "Klatki: <strong>" + frames.length + "</strong><br>" +
-      "Rozmiar .bin: <strong>" + (totalSizeWithHeader / 1024).toFixed(2) + " KB</strong>";
+      "<div class='gif-info-title'>Informacje o GIF</div>" +
+      "<div>Klatki: <b>" + frames.length + "</b></div>" +
+      "<div>Rozmiar .bin: <b>" + (totalSizeWithHeader / 1024).toFixed(2) + " KB</b></div>";
 
     const host =
       document.getElementById("gifInfoHost") ||
@@ -188,10 +184,9 @@ async function previewGif() {
     }
 
     drawNextFrame();
-    if (resultDiv) resultDiv.textContent = "Podgląd OK (" + frames.length + " klatek)";
+    showResult("Podgląd OK (" + frames.length + " klatek)");
   } catch (err) {
-    if (errorDiv) errorDiv.textContent = "Podgląd: " + (err.message || err);
-    if (resultDiv) resultDiv.textContent = "";
+    showError("Podgląd: " + (err.message || err));
   }
 }
 

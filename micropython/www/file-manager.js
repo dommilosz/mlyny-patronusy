@@ -1,7 +1,6 @@
-// Zarządzanie plikami na ESP (API /files /play /delete /upload)
-
 function baseUrl() {
-  const v = document.getElementById("serverInput").value.trim();
+  const el = document.getElementById("serverInput");
+  const v = (el && el.value || "").trim();
   if (v) return v.replace(/\/$/, "");
   return location.origin;
 }
@@ -12,12 +11,11 @@ function isMediaName(name) {
 }
 
 function validateForm() {
-  const err = document.getElementById("error");
   const nameGif = document.getElementById("nameInputGif").value.trim();
   const gifFile = document.getElementById("gifInput").files[0];
-  if (!nameGif) { err.textContent = "Podaj nazwę .bin"; return false; }
-  if (!nameGif.toLowerCase().endsWith(".bin")) { err.textContent = "Nazwa musi kończyć się na .bin"; return false; }
-  if (!gifFile) { err.textContent = "Wybierz plik GIF"; return false; }
+  if (!gifFile) { showError("Wybierz plik GIF"); return false; }
+  if (!nameGif) { showError("Podaj nazwę pliku .bin"); return false; }
+  if (!nameGif.toLowerCase().endsWith(".bin")) { showError("Nazwa musi kończyć się na .bin"); return false; }
   return true;
 }
 
@@ -25,105 +23,99 @@ async function refreshFileList() {
   const fileListDiv = document.getElementById("fileList");
   showLoadingState();
   try {
-    const response = await fetch(baseUrl() + "/files", { cache: "no-store" });
-    if (!response.ok) throw new Error("lista: HTTP " + response.status);
-    const data = await response.json();
-    displayFileList(data.files || [], data.current || null);
+    const [filesRes, statusRes] = await Promise.all([
+      fetch(baseUrl() + "/files", { cache: "no-store" }),
+      fetch(baseUrl() + "/status", { cache: "no-store" }).catch(() => null),
+    ]);
+    if (!filesRes.ok) throw new Error("lista: HTTP " + filesRes.status);
+    const data = await filesRes.json();
+    let st = null;
+    if (statusRes && statusRes.ok) {
+      try { st = await statusRes.json(); } catch (e) {}
+    }
+    const current = (data.current || (st && (st.loaded || st.wanted)) || null);
+    if (st) {
+      const now = document.getElementById("now");
+      const meta = document.getElementById("meta");
+      if (now) now.textContent = st.loaded || st.wanted || "—";
+      if (meta) meta.textContent = (st.ip || location.host) + " · " + (data.files || []).length + " plików";
+    }
+    displayFileList(data.files || [], current);
   } catch (err) {
-    fileListDiv.innerHTML = "";
-    document.getElementById("error").textContent = String(err.message || err);
+    fileListDiv.innerHTML = '<div class="empty">Nie udało się pobrać listy</div>';
+    showError(String(err.message || err));
   }
 }
 
 function showLoadingState() {
   const fileListDiv = document.getElementById("fileList");
-  const existingLoader = fileListDiv.querySelector(".loading-overlay");
-  if (existingLoader) existingLoader.remove();
+  const existing = fileListDiv.querySelector(".loading");
+  if (existing) existing.remove();
   const overlay = document.createElement("div");
-  overlay.className = "loading-overlay";
-  overlay.style.cssText = "position:absolute;inset:0;background:rgba(255,255,255,0.8);display:flex;align-items:center;justify-content:center;border-radius:4px;z-index:1000;";
-  overlay.innerHTML = "<div style='color:#666'>Ładowanie…</div>";
-  if (!fileListDiv.style.position) fileListDiv.style.position = "relative";
+  overlay.className = "loading";
+  overlay.textContent = "Ładowanie…";
   fileListDiv.appendChild(overlay);
 }
 
 function displayFileList(files, currentFile) {
   const fileListDiv = document.getElementById("fileList");
   fileListDiv.innerHTML = "";
+  const media = Array.isArray(files) ? files.filter(isMediaName) : [];
 
-  const media = Array.isArray(files) ? files.filter((f) => isMediaName(f)) : [];
-
-  if (currentFile) {
-    const currentDiv = document.createElement("div");
-    currentDiv.style.cssText = "background:#e7f3ff;border-left:4px solid #007bff;padding:1em;margin-bottom:1.5em;border-radius:4px;";
-    currentDiv.innerHTML = "<strong>Aktualnie:</strong> <span style='color:#007bff;font-weight:bold'>" + currentFile + "</span>";
-    fileListDiv.appendChild(currentDiv);
-  }
-
-  if (media.length === 0) {
-    fileListDiv.innerHTML += '<div class="no-files">Brak plików .bin / .pgm</div>';
+  if (!media.length) {
+    fileListDiv.innerHTML = '<div class="empty">Brak plików .bin / .pgm na SD</div>';
     return;
   }
 
-  const listHeader = document.createElement("h3");
-  listHeader.textContent = "Pliki na SD:";
-  fileListDiv.appendChild(listHeader);
-
-  const table = document.createElement("table");
-  const thead = document.createElement("thead");
-  const tbody = document.createElement("tbody");
-  thead.innerHTML = "<tr><th>Nazwa</th><th style='width:200px;text-align:center'>Akcje</th></tr>";
-
   media.forEach((file) => {
-    const row = document.createElement("tr");
-    if (file === currentFile) row.style.backgroundColor = "#fff3cd";
+    const row = document.createElement("div");
+    row.className = "file" + (file === currentFile ? " playing" : "");
 
-    const fileNameCell = document.createElement("td");
-    fileNameCell.innerHTML = file === currentFile ? "▶ <strong>" + file + "</strong>" : file;
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = file;
 
-    const actionsCell = document.createElement("td");
-    actionsCell.className = "action-buttons";
+    if (file === currentFile) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = "PLAY";
+      row.appendChild(tag);
+    }
+
+    row.appendChild(name);
 
     const playBtn = document.createElement("button");
-    playBtn.textContent = "PLAY";
+    playBtn.type = "button";
+    playBtn.className = "btn sm";
+    playBtn.textContent = "Play";
     playBtn.onclick = () => fileAction("PLAY", file);
 
-    const deleteBtn = document.createElement("button");
-    deleteBtn.textContent = "DELETE";
-    deleteBtn.style.backgroundColor = "#dc3545";
-    deleteBtn.onclick = () => fileAction("DELETE", file);
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn sm danger";
+    delBtn.textContent = "Usuń";
+    delBtn.onclick = () => fileAction("DELETE", file);
 
-    actionsCell.appendChild(playBtn);
-    actionsCell.appendChild(deleteBtn);
-    row.appendChild(fileNameCell);
-    row.appendChild(actionsCell);
-    tbody.appendChild(row);
+    row.appendChild(playBtn);
+    row.appendChild(delBtn);
+    fileListDiv.appendChild(row);
   });
-
-  table.appendChild(thead);
-  table.appendChild(tbody);
-  fileListDiv.appendChild(table);
 }
 
 async function fileAction(action, fileName) {
-  const resultDiv = document.getElementById("result");
-  const errorDiv = document.getElementById("error");
-  resultDiv.textContent = "";
-  errorDiv.textContent = "";
-
+  clearMessages();
+  if (action === "DELETE" && !confirm("Usunąć " + fileName + "?")) return;
   const path = action === "DELETE" ? "/delete" : "/play";
-  const fullUrl = baseUrl() + path + "?name=" + encodeURIComponent(fileName);
-
   try {
-    const response = await fetch(fullUrl);
+    const response = await fetch(baseUrl() + path + "?name=" + encodeURIComponent(fileName));
     const text = await response.text();
     let data;
     try { data = JSON.parse(text); } catch (e) { data = { ok: response.ok }; }
     if (!response.ok || data.ok === false) throw new Error(data.error || text || response.status);
-    resultDiv.textContent = action + " OK: " + fileName;
+    showResult(action === "DELETE" ? "Usunięto " + fileName : "Odtwarzam " + fileName);
     await refreshFileList();
   } catch (err) {
-    errorDiv.textContent = String(err.message || err);
+    showError(String(err.message || err));
   }
 }
 

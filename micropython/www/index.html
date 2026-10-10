@@ -1,105 +1,158 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>mlyny — menedżer</title>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 2em; max-width: 1400px; background-color: #f8f9fa; }
-    h2 { color: #333; border-bottom: 3px solid #007bff; padding-bottom: 0.5em; width: 100%; }
-    .container { display: flex; gap: 2em; margin-top: 2em; }
-    .left-panel { flex: 0 0 40%; }
-    .right-panel { flex: 1; }
-    .form-section { background: white; padding: 2em; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-    .form-group { margin-bottom: 1.5em; }
-    label { display: block; margin-bottom: 0.5em; font-weight: 600; color: #333; }
-    input[type="text"], input[type="file"], select { width: 100%; padding: 0.7em; border: 2px solid #ddd; border-radius: 4px; font-size: 1em; box-sizing: border-box; transition: border-color 0.3s; }
-    input:focus, select:focus { outline: none; border-color: #007bff; background-color: #f0f8ff; }
-    button { padding: 0.8em 1.5em; cursor: pointer; background-color: #007bff; color: white; border: none; border-radius: 4px; font-weight: 600; transition: background-color 0.3s; margin-right: 0.5em; }
-    button:hover { background-color: #0056b3; }
-    button:disabled { opacity: 0.5; cursor: wait; }
-    #result, #error { margin-top: 1.5em; padding: 1em; border-radius: 4px; border-left: 4px solid; white-space: pre-wrap; }
-    #result { color: #155724; background-color: #d4edda; border-left-color: #28a745; }
-    #error { color: #721c24; background-color: #f8d7da; border-left-color: #dc3545; }
-    #fileList { background: white; padding: 1.5em; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); position: relative; }
-    #fileList table { width: 100%; border-collapse: collapse; }
-    #fileList th { background-color: #007bff; color: white; padding: 12px; text-align: left; font-weight: bold; }
-    #fileList td { padding: 12px; border-bottom: 1px solid #ddd; }
-    #fileList tr:hover { background-color: #f5f5f5; }
-    #fileList .action-buttons { display: flex; gap: 5px; }
-    #fileList .action-buttons button { margin: 0; padding: 0.4em 0.8em; font-size: 0.9em; }
-    #fileList h3 { margin-top: 0; color: #333; margin-bottom: 1em; }
-    .no-files { text-align: center; color: #666; padding: 2em; font-style: italic; }
-    .button-group { display: flex; gap: 0.5em; flex-wrap: wrap; }
-    small { display: block; color: #666; font-size: 0.85em; margin-top: 0.3em; }
-    input[type="range"] { width: 100%; cursor: pointer; }
-    .slider-container { display: flex; align-items: center; gap: 1em; }
-    .slider-container input { flex: 1; }
-    .slider-value { min-width: 50px; text-align: center; font-weight: 600; color: #007bff; }
-    .bar { height: 8px; background: #e9ecef; border-radius: 4px; margin-top: 0.8em; overflow: hidden; display: none; }
-    .bar > i { display: block; height: 100%; width: 0; background: #28a745; }
-    .check { display: flex; align-items: center; gap: 6px; margin-top: 0.5em; font-weight: normal; }
-    .check input { width: auto; }
-    #canvas { max-width: 100%; margin-top: 1em; border: 1px solid #ddd; border-radius: 4px; }
-    @media (max-width: 1024px) {
-      .container { flex-direction: column; }
-      .left-panel { flex: 1; }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mlyny</title>
+<style>
+:root{
+  --bg:#0f1419;--panel:#1a222c;--panel2:#222c38;--line:#2e3a48;
+  --text:#e8eef4;--muted:#8b9aab;--accent:#3db8a0;--accent2:#2a8f7c;
+  --danger:#d65a5a;--ok:#3db87a;--warn:#c9a227;--radius:12px;
+  --font:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 var(--font);background:var(--bg);color:var(--text);min-height:100vh;
+  background-image:radial-gradient(1200px 600px at 10% -10%,#1e3a34 0%,transparent 55%),
+    radial-gradient(900px 500px at 100% 0%,#243044 0%,transparent 50%)}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.brand{font-size:1.6rem;font-weight:750;letter-spacing:.04em}
+.brand span{color:var(--accent)}
+.sub{color:var(--muted);font-size:.9rem;margin-top:2px}
+.now{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px;
+  display:flex;align-items:center;gap:8px;font-size:.9rem}
+.now b{color:var(--accent);font-weight:650}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(61,184,160,.2)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.card h2{font-size:1rem;font-weight:650;margin-bottom:14px;letter-spacing:.02em}
+label{display:block;font-size:.78rem;color:var(--muted);margin:0 0 6px;font-weight:600}
+.field{margin-bottom:14px}
+input[type=text],input[type=file]{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--text);font:inherit}
+input[type=text]:focus{outline:none;border-color:var(--accent)}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:22px 14px;text-align:center;color:var(--muted);
+  cursor:pointer;transition:border-color .15s,background .15s;background:rgba(0,0,0,.15)}
+.drop:hover,.drop.over{border-color:var(--accent);background:rgba(61,184,160,.08);color:var(--text)}
+.drop strong{display:block;color:var(--text);margin-bottom:4px}
+.drop small{font-size:.8rem}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.slider{display:flex;align-items:center;gap:10px}
+.slider input{flex:1}
+.val{min-width:2ch;text-align:center;font-weight:700;color:var(--accent)}
+.check{display:flex;align-items:center;gap:8px;color:var(--text);font-size:.92rem;margin:4px 0 14px;cursor:pointer}
+.check input{width:auto;accent-color:var(--accent)}
+.btn{appearance:none;border:0;border-radius:8px;padding:10px 14px;font:inherit;font-weight:650;cursor:pointer;
+  background:var(--accent);color:#06221c}
+.btn:hover{background:#4cc9af}
+.btn:disabled{opacity:.45;cursor:wait}
+.btn.sec{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.btn.sec:hover{border-color:var(--muted)}
+.btn.danger{background:var(--danger);color:#fff}
+.btn.sm{padding:7px 10px;font-size:.82rem}
+.bar{height:7px;background:var(--panel2);border-radius:99px;overflow:hidden;display:none;margin:10px 0 4px}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent2),var(--accent));transition:width .12s}
+#canvas{display:none;width:100%;max-width:240px;height:auto;margin:12px auto 0;border-radius:8px;border:1px solid var(--line);background:#000}
+#gifInfoHost{margin-top:10px}
+.gif-info{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:8px;padding:12px 14px;font-size:.9rem;color:var(--muted);line-height:1.55}
+.gif-info-title{color:var(--text);font-weight:700;margin-bottom:4px}
+.gif-info b{color:var(--accent);font-weight:700}
+.msg{margin-top:12px;min-height:1.2em;font-size:.9rem}
+.msg.ok{color:var(--ok)}.msg.err{color:#f0a0a0}
+.files{min-height:120px;position:relative}
+.file{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;border:1px solid var(--line);
+  background:var(--panel2);margin-bottom:8px}
+.file.playing{border-color:rgba(61,184,160,.55);background:rgba(61,184,160,.08)}
+.file .name{flex:1;word-break:break-all;font-weight:600}
+.file .tag{font-size:.72rem;color:var(--accent);font-weight:700;letter-spacing:.04em}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.loading{position:absolute;inset:0;background:rgba(15,20,25,.65);display:flex;align-items:center;justify-content:center;
+  border-radius:8px;color:var(--muted);z-index:2}
+details.adv{margin-top:14px;color:var(--muted);font-size:.85rem}
+details.adv summary{cursor:pointer;user-select:none}
+details.adv .field{margin-top:10px}
+.foot{margin-top:18px;color:var(--muted);font-size:.8rem;text-align:center}
+</style>
 </head>
 <body>
-  <h2>mlyny — menedżer plików</h2>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="brand">mly<span>ny</span></div>
+      <div class="sub" id="meta">panel urządzenia</div>
+    </div>
+    <div class="now" id="nowBox" title="Aktualnie odtwarzane">
+      <span class="dot"></span>
+      <span>teraz: <b id="now">—</b></span>
+    </div>
+  </header>
 
-  <div class="container">
-    <div class="left-panel">
-      <div class="form-section">
-        <div class="form-group">
-          <label for="serverInput">Adres serwera:</label>
-          <input type="text" id="serverInput" value="" placeholder="http://192.168.0.122">
-          <small>Puste = ta sama strona (location.origin)</small>
-        </div>
+  <div class="grid">
+    <section class="card">
+      <h2>Wgraj animację GIF</h2>
 
-        <div class="form-group">
-          <label for="nameInputGif">Nazwa pliku .bin:</label>
-          <input type="text" id="nameInputGif" placeholder="gif_rgb565.bin">
+      <div class="field">
+        <label>Plik</label>
+        <div class="drop" id="drop" tabindex="0">
+          <strong id="dropLabel">Upuść GIF tutaj</strong>
+          <small>albo kliknij, żeby wybrać · max 32 klatki → .bin RGB565</small>
         </div>
-        <div class="form-group">
-          <label for="gifInput">Plik GIF:</label>
-          <input type="file" id="gifInput" accept="image/gif">
-        </div>
-        <div class="form-group">
-          <label for="maxFrames">Maks. klatek:</label>
-          <div class="slider-container">
-            <input type="range" id="maxFrames" min="1" max="32" value="12" step="1">
-            <span class="slider-value" id="maxFramesValue">12</span>
-          </div>
-          <small>Nadmiar klatek jest równomiernie usuwany</small>
-        </div>
-        <label class="check"><input id="upplay" type="checkbox" checked> Graj po wgraniu</label>
-        <div class="button-group" style="margin-top:1em">
-          <button id="previewBtn" type="button">Podgląd GIF</button>
-          <button id="downloadBtn" type="button">Pobierz .bin</button>
-          <button id="convertBtn" type="button">Konwertuj i wyślij</button>
-        </div>
-        <div class="bar" id="ubar"><i id="ufill"></i></div>
-        <canvas id="canvas" width="240" height="240" style="display:none;"></canvas>
-        <div id="gifInfoHost"></div>
-
-        <div id="result"></div>
-        <div id="error"></div>
+        <input id="gifInput" type="file" accept="image/gif" hidden>
       </div>
-    </div>
 
-    <div class="right-panel">
-      <div id="fileList"></div>
-      <button id="refreshBtn" type="button" style="margin-top: 1em; width: 100%; padding: 1em;">Odśwież listę</button>
-    </div>
+      <div class="field">
+        <label for="nameInputGif">Nazwa na karcie SD</label>
+        <input id="nameInputGif" type="text" placeholder="moja_animacja.bin" autocomplete="off">
+      </div>
+
+      <div class="field">
+        <label for="maxFrames">Maks. klatek: <span class="val" id="maxFramesValue">12</span></label>
+        <div class="slider">
+          <input type="range" id="maxFrames" min="1" max="32" value="12" step="1">
+        </div>
+      </div>
+
+      <label class="check"><input id="upplay" type="checkbox" checked> Odtwarzaj zaraz po wgraniu</label>
+
+      <div class="row">
+        <button type="button" class="btn sec" id="previewBtn">Podgląd</button>
+        <button type="button" class="btn sec" id="downloadBtn">Pobierz .bin</button>
+        <button type="button" class="btn" id="convertBtn">Wyślij na urządzenie</button>
+      </div>
+      <div class="bar" id="ubar"><i id="ufill"></i></div>
+      <canvas id="canvas" width="240" height="240"></canvas>
+      <div id="gifInfoHost"></div>
+      <div class="msg" id="toast"></div>
+
+      <details class="adv">
+        <summary>Zaawansowane · adres serwera</summary>
+        <div class="field">
+          <label for="serverInput">Base URL</label>
+          <input id="serverInput" type="text" placeholder="http://192.168.0.122">
+        </div>
+      </details>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <h2 style="margin:0">Pliki na SD</h2>
+        <button type="button" class="btn sec sm" id="refreshBtn">Odśwież</button>
+      </div>
+      <div class="files" id="fileList">
+        <div class="empty">Ładowanie…</div>
+      </div>
+    </section>
   </div>
+  <p class="foot">GIF konwertowany w przeglądarce · wysyłka prosto na ESP</p>
+</div>
 
-  <script src="gifuct-js.min.js"></script>
-  <script src="gif-processor.js"></script>
-  <script src="file-manager.js"></script>
-  <script src="ui-manager.js"></script>
-  <script src="app.js"></script>
+<script src="gifuct-js.min.js"></script>
+<script src="gif-processor.js"></script>
+<script src="file-manager.js"></script>
+<script src="ui-manager.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
