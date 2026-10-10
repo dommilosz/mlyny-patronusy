@@ -177,31 +177,147 @@ class GifPlayer:
         _disp().blit_buffer(data, x0 + xoff, y0 + yoff, w, h)
         return d
 
-    def play_cycle(self):
+    def prefetch(self):
+        """Dociągnij wszystkie klatki z SD do RAM (raz, przed płynnym play)."""
+        if self._closed or not self.frames:
+            return
+        for i in range(self.frameno):
+            if self.frames[i][1] is None:
+                while self.frames[i][1] is None:
+                    self._fetch()
+
+    def warmup(self, locked=False):
+        """Pierwszy blit bywa 10× wolniejszy (SPI cold) — spal przed play.
+
+        locked=True gdy caller już trzyma io_lock (np. load GIFa).
+        """
+        import time
+
+        if self._closed or self.frameno < 1:
+            return
+        self.prefetch()
+        t0 = time.ticks_ms()
+        if not locked:
+            io_lock.acquire()
+        try:
+            # wystarczy 1. klatka — ogrzewa SPI/ścieżkę blit
+            self.draw_frame(0)
+        finally:
+            if not locked:
+                io_lock.release()
+        self._warmup_ms = time.ticks_diff(time.ticks_ms(), t0)
+
+    def play_cycle(self, stop_fn=None):
+        """Odtwórz cykl z deadline'ami — bez driftu i bez I/O między klatkami.
+
+        stop_fn() → True: wyjdź PO pełnej klatce (HTTP/pauza — bez freza w pół blit).
+        """
         import time
 
         if self.frameno < 1:
+            self.last_stats = None
             return 0, 0, 0
-        end = time.ticks_ms()
-        max_ft = 0
-        total = 0
+
+        self.prefetch()
+
         n = self.frameno
+        max_blit = 0
+        tot_blit = 0
+        max_lock = 0
+        tot_lock = 0
+        late_n = 0
+        overs = 0
+        drawn = 0
+        deadline = time.ticks_ms()
+
         for i in range(n):
-            start = end
+            # pauza między klatkami (np. HTTP) — ekran zostaje na ostatniej pełnej
+            if stop_fn and stop_fn():
+                break
+
+            now = time.ticks_ms()
+            wait = time.ticks_diff(deadline, now)
+            if wait > 0:
+                # śpij w kawałkach, żeby szybciej zobaczyć stop_fn (HTTP)
+                # GC wolny w sleep — HTTP/SD nie dostaje MemoryError przy gc.disable
+                while wait > 0:
+                    if stop_fn and stop_fn():
+                        wait = -1
+                        break
+                    slice_ms = wait if wait < 20 else 20
+                    time.sleep_ms(slice_ms)
+                    now = time.ticks_ms()
+                    wait = time.ticks_diff(deadline, now)
+                if wait < 0 and stop_fn and stop_fn():
+                    break
+            elif wait < -2:
+                late_n += 1
+
+            t_acq = time.ticks_ms()
             io_lock.acquire()
+            lock_ms = time.ticks_diff(time.ticks_ms(), t_acq)
             try:
-                delay = self.draw_frame(i)
+                # GC off tylko na czas blit — nie przez cały cykl
+                try:
+                    gc.disable()
+                except Exception:
+                    pass
+                try:
+                    t0 = time.ticks_ms()
+                    delay = self.draw_frame(i)
+                    blit_ms = time.ticks_diff(time.ticks_ms(), t0)
+                finally:
+                    try:
+                        gc.enable()
+                    except Exception:
+                        pass
             finally:
                 io_lock.release()
-            end = time.ticks_ms()
-            dur = time.ticks_diff(end, start)
-            if dur > max_ft:
-                max_ft = dur
-            total += dur
-            if dur < delay:
-                time.sleep_ms(delay - dur)
-            end = time.ticks_ms()
-        return max_ft, total // n, total
+
+            drawn += 1
+            if lock_ms > max_lock:
+                max_lock = lock_ms
+            tot_lock += lock_ms
+            if blit_ms > max_blit:
+                max_blit = blit_ms
+            tot_blit += blit_ms
+
+            if delay < 1:
+                delay = 1
+            if (lock_ms + blit_ms) > delay:
+                overs += 1
+
+            deadline = time.ticks_add(deadline, delay)
+            behind = time.ticks_diff(time.ticks_ms(), deadline)
+            if behind > delay * 2:
+                deadline = time.ticks_ms()
+
+        if drawn < 1:
+            self.last_stats = {
+                "n": 0,
+                "blit_avg": 0,
+                "blit_max": 0,
+                "lock_avg": 0,
+                "lock_max": 0,
+                "late": 0,
+                "overs": 0,
+                "tot_blit": 0,
+            }
+            return 0, 0, 0
+
+        avg_blit = tot_blit // drawn
+        avg_lock = tot_lock // drawn
+        self.last_stats = {
+            "n": drawn,
+            "blit_avg": avg_blit,
+            "blit_max": max_blit,
+            "lock_avg": avg_lock,
+            "lock_max": max_lock,
+            "late": late_n,
+            "overs": overs,
+            "tot_blit": tot_blit,
+        }
+        return max_blit, avg_blit, tot_blit
 
 
 class PgmPlayer:
@@ -300,14 +416,26 @@ class PgmPlayer:
     def play_cycle(self):
         import time
 
-        t0 = time.ticks_ms()
+        t_acq = time.ticks_ms()
         io_lock.acquire()
+        lock_ms = time.ticks_diff(time.ticks_ms(), t_acq)
         try:
+            t0 = time.ticks_ms()
             self._draw_unlocked()
+            blit_ms = time.ticks_diff(time.ticks_ms(), t0)
         finally:
             io_lock.release()
-        dur = time.ticks_diff(time.ticks_ms(), t0)
-        return dur, dur, dur
+        self.last_stats = {
+            "n": 1,
+            "blit_avg": blit_ms,
+            "blit_max": blit_ms,
+            "lock_avg": lock_ms,
+            "lock_max": lock_ms,
+            "late": 0,
+            "overs": 0,
+            "tot_blit": blit_ms,
+        }
+        return blit_ms, blit_ms, blit_ms
 
 
 def open_asset(path):

@@ -49,17 +49,30 @@ class MicroPyServer(object):
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._sock.bind((self._host, self._port))
-        self._sock.listen(1)
+        # backlog >1 — przeglądarka otwiera wiele połączeń naraz
+        self._sock.listen(8)
+        # krótki timeout: przy 2s accept „spał” do 2–6 s zanim wziął połączenie
+        try:
+            self._sock.settimeout(0.05)
+        except Exception:
+            pass
         print("Server start")
         while True:
             if self._sock is None:
                 break
+            self._connect = None
             try:
-                self._connect, address = self._sock.accept()
+                try:
+                    self._connect, address = self._sock.accept()
+                except OSError:
+                    # timeout accept — wróć do pętli (nie blokuj wątku na amen)
+                    continue
+                try:
+                    self._connect.settimeout(5)
+                except Exception:
+                    pass
                 request = self.get_request()
-                print(len(request), self._connect)
                 if len(request) == 0:
-                    self._connect.close()
                     continue
                 if self._on_request_handler:
                     if not self._on_request_handler(request, address):
@@ -70,10 +83,17 @@ class MicroPyServer(object):
                 else:
                     self._route_not_found(request)
             except Exception as e:
-                self._internal_error(e)
+                try:
+                    self._internal_error(e)
+                except Exception:
+                    pass
             finally:
                 if self._connect is not None:
-                    self._connect.close()
+                    try:
+                        self._connect.close()
+                    except Exception:
+                        pass
+                    self._connect = None
 
     def stop(self):
         """ Stop the server """
@@ -109,16 +129,23 @@ class MicroPyServer(object):
                     print(method, path, route["path"])
                     return route
 
-    def get_request(self, buffer_length=4096):
-        buf = ""
-        for i in range(buffer_length):
-            byte = self._connect.recv(1)
-            buf+=str(byte, "utf8")
-            
-            if buf[-4:] == "\r\n\r\n":
+    def get_request(self, buffer_length=1024):
+        """Odbierz nagłówki HTTP — chunkami, NIE bajt-po-bajcie (to timeoutowało UI)."""
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            try:
+                chunk = self._connect.recv(buffer_length)
+            except OSError:
                 break
-            
-        return buf
+            if not chunk:
+                break
+            buf += chunk
+            if len(buf) > 8192:
+                break
+        try:
+            return str(buf, "utf8")
+        except Exception:
+            return ""
 
     def on_request(self, handler):
         """ Set request handler """

@@ -23,22 +23,17 @@ async function refreshFileList() {
   const fileListDiv = document.getElementById("fileList");
   showLoadingState();
   try {
-    const [filesRes, statusRes] = await Promise.all([
-      fetch(baseUrl() + "/files", { cache: "no-store" }),
-      fetch(baseUrl() + "/status", { cache: "no-store" }).catch(() => null),
-    ]);
+    // jeden request — /files zwraca też status (serwer jednowątkowy ≠ Promise.all)
+    const filesRes = await fetch(baseUrl() + "/files", { cache: "no-store" });
     if (!filesRes.ok) throw new Error("lista: HTTP " + filesRes.status);
     const data = await filesRes.json();
-    let st = null;
-    if (statusRes && statusRes.ok) {
-      try { st = await statusRes.json(); } catch (e) {}
-    }
-    const current = (data.current || (st && (st.loaded || st.wanted)) || null);
-    if (st) {
-      const now = document.getElementById("now");
-      const meta = document.getElementById("meta");
-      if (now) now.textContent = st.loaded || st.wanted || "—";
-      if (meta) meta.textContent = (st.ip || location.host) + " · " + (data.files || []).length + " plików";
+    const current = data.current || data.loaded || data.wanted || null;
+    const now = document.getElementById("now");
+    const meta = document.getElementById("meta");
+    if (now) now.textContent = data.loaded || data.wanted || "—";
+    if (meta) {
+      meta.textContent =
+        (data.ip || location.host) + " · " + (data.files || []).length + " plików";
     }
     displayFileList(data.files || [], current);
   } catch (err) {

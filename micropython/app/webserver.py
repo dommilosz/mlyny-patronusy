@@ -17,6 +17,7 @@ import sv_utils as utils
 from micropyserver import MicroPyServer
 
 from app import status
+from app.drawing import io_lock
 from app.gif import info, list_media, play
 from hw import sd
 from hw import wifi
@@ -48,6 +49,11 @@ _STATIC_JS = (
 
 _server = None
 _ip = ""
+# małe pliki /www trzymane w RAM — serwuj bez FS przy każdym requestcie
+_cache = {}
+# lista plików tylko w RAM — /files NIGDY nie rusza SD w requeście
+_files_list = []
+_files_refresh_at = 0
 
 
 def _params(request):
@@ -123,42 +129,86 @@ def _err(server, msg, code=400):
     _json(server, {"ok": False, "error": str(msg)}, code)
 
 
+def _load_cache():
+    """Wczytaj UI + JS do RAM (raz przy starcie)."""
+    global _cache
+    _cache = {}
+    items = [(_UI_GZ, "text/html; charset=utf-8", "gzip")]
+    for name in _STATIC_JS:
+        gz = "%s/%s.gz" % (_WWW, name)
+        raw = "%s/%s" % (_WWW, name)
+        try:
+            os.stat(gz)
+            items.append((gz, "application/javascript; charset=utf-8", "gzip"))
+        except OSError:
+            items.append((raw, "application/javascript; charset=utf-8", None))
+    for path, ctype, enc in items:
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            key = path
+            # klucz URL: / albo /name.js
+            if path == _UI_GZ:
+                url = "/"
+            else:
+                url = "/" + path.rsplit("/", 1)[-1]
+                if url.endswith(".gz"):
+                    url = url[:-3]
+            _cache[url] = (data, ctype, enc)
+        except OSError as e:
+            print("www cache skip", path, e)
+    print("www cache", len(_cache), "files", sum(len(v[0]) for v in _cache.values()), "B")
+
+
+def _send_bytes(server, data, content_type, encoding=None, cacheable=True):
+    extra = ""
+    if encoding:
+        extra += "Content-Encoding: %s\r\n" % encoding
+    if cacheable:
+        extra += "Cache-Control: public, max-age=3600\r\n"
+    else:
+        extra += "Cache-Control: no-store\r\n"
+    hdr = (
+        "HTTP/1.0 200 OK\r\n"
+        "Access-Control-Allow-Origin: *\r\n"
+        "Connection: close\r\n"
+        "%s"
+        "Content-Type: %s\r\n"
+        "Content-Length: %d\r\n"
+        "\r\n"
+    ) % (extra, content_type, len(data))
+    conn = server._connect
+    conn.sendall(hdr.encode())
+    # wyślij w kawałkach — nie blokuj GIL na jednym ogromnym sendall
+    mv = memoryview(data)
+    off = 0
+    n = len(data)
+    while off < n:
+        end = off + _CHUNK if off + _CHUNK < n else n
+        conn.sendall(mv[off:end])
+        off = end
+
+
 def _send_file(server, path, content_type=None, encoding=None):
     try:
-        size = os.stat(path)[6]
+        with open(path, "rb") as f:
+            data = f.read()
     except OSError:
         return _err(server, "not found", 404)
     if content_type is None:
         content_type = "application/octet-stream"
-        # ignoruj końcówkę .gz przy doborze MIME
         logical = path[:-3] if path.endswith(".gz") else path
         for ext, mime in _MIME.items():
             if logical.endswith(ext):
                 content_type = mime
                 break
-    extra = ""
-    if encoding:
-        extra = "Content-Encoding: %s\r\n" % encoding
-    hdr = (
-        "HTTP/1.0 200 OK\r\n"
-        "Access-Control-Allow-Origin: *\r\n"
-        "Cache-Control: no-store\r\n"
-        "%s"
-        "Content-Type: %s\r\n"
-        "Content-Length: %d\r\n"
-        "\r\n"
-    ) % (extra, content_type, size)
-    conn = server._connect
-    conn.sendall(hdr.encode())
-    with open(path, "rb") as f:
-        while True:
-            chunk = f.read(_CHUNK)
-            if not chunk:
-                break
-            conn.sendall(chunk)
+    _send_bytes(server, data, content_type, encoding, cacheable=False)
 
 
 def _handle_ui(server, request):
+    hit = _cache.get("/")
+    if hit:
+        return _send_bytes(server, hit[0], hit[1], hit[2], cacheable=True)
     _send_file(server, _UI_GZ, "text/html; charset=utf-8", encoding="gzip")
 
 
@@ -167,7 +217,9 @@ def _handle_static(server, request):
     name = path.lstrip("/")
     if name not in _STATIC_JS:
         return _err(server, "not found", 404)
-    # preferuj .gz (Content-Encoding: gzip), fallback na surowy plik
+    hit = _cache.get("/" + name)
+    if hit:
+        return _send_bytes(server, hit[0], hit[1], hit[2], cacheable=True)
     gz = "%s/%s.gz" % (_WWW, name)
     raw = "%s/%s" % (_WWW, name)
     try:
@@ -178,21 +230,64 @@ def _handle_static(server, request):
     _send_file(server, raw, "application/javascript; charset=utf-8")
 
 
+def _files_invalidate():
+    """Po upload/delete — odśwież listę (z pauzą GIFa)."""
+    global _files_list, _files_refresh_at
+    import time as _t
+    from app import gif as gif_mod
+
+    gif_mod.http_begin_wait(300)
+    try:
+        _files_list = list_media()
+        _files_refresh_at = _t.ticks_ms()
+    except Exception as e:
+        print("files refresh", e)
+    finally:
+        gif_mod.http_end()
+
+
+def refresh_files_idle():
+    """Z wątku GIFa między cyklami — bez HTTP, lista świeża co ~10 s."""
+    global _files_list, _files_refresh_at
+    import time as _t
+
+    now = _t.ticks_ms()
+    if _files_refresh_at and _t.ticks_diff(now, _files_refresh_at) < 10000:
+        return
+    try:
+        _files_list = list_media()
+        _files_refresh_at = now
+    except Exception:
+        pass
+
+
 def _handle_status(server, request):
-    data = info()
+    # bez SD — sam RAM cache playera
+    data = info(sd_read=False)
     data["ok"] = True
     data["ip"] = _ip
-    try:
-        data["files"] = len(list_media())
-    except Exception:
-        data["files"] = 0
     _json(server, data)
 
 
 def _handle_files(server, request):
+    """Czysty RAM — zero SD, zero czekania na GIF. Dlatego było 1–6 s."""
     try:
-        files = list_media()
-        _json(server, {"ok": True, "files": files, "current": info().get("wanted")})
+        st = info(sd_read=False)
+        _json(
+            server,
+            {
+                "ok": True,
+                "files": _files_list,
+                "current": st.get("loaded") or st.get("wanted"),
+                "loaded": st.get("loaded"),
+                "wanted": st.get("wanted"),
+                "kind": st.get("kind"),
+                "ip": _ip,
+                "msg": st.get("msg"),
+                "blit_avg": st.get("blit_avg"),
+                "blit_max": st.get("blit_max"),
+            },
+        )
     except Exception as e:
         _err(server, e, 500)
 
@@ -217,11 +312,15 @@ def _handle_delete(server, request):
     low = name.lower()
     if not (low.endswith(".bin") or low.endswith(".pgm")):
         return _err(server, "only .bin/.pgm")
+    io_lock.acquire()
     try:
         os.remove("%s/%s" % (config.SD_MOUNT, name))
-        _json(server, {"ok": True, "deleted": name})
     except OSError as e:
-        _err(server, e, 404)
+        return _err(server, e, 404)
+    finally:
+        io_lock.release()
+    _files_invalidate()
+    _json(server, {"ok": True, "deleted": name})
 
 
 def _handle_pull(server, request, and_play=False):
@@ -263,9 +362,17 @@ def _handle_upload(server, request):
         return _err(server, "size limit %d" % _MAX_UPLOAD)
 
     path = "%s/%s" % (config.SD_MOUNT, name)
-    status.set("UP %s" % name, "0")
+    status.set("UP %s" % name, "0")  # pauzuje GIFa
+    # daj playerowi dokończyć klatkę / puścić lock
+    try:
+        import time as _t
+
+        _t.sleep_ms(80)
+    except Exception:
+        pass
     conn = server._connect
     left = length
+    io_lock.acquire()
     try:
         with open(path, "wb") as f:
             while left > 0:
@@ -277,16 +384,22 @@ def _handle_upload(server, request):
     except Exception as e:
         status.set("UP ERR", "1")
         return _err(server, e, 500)
+    finally:
+        io_lock.release()
 
     if left > 0:
         status.set("UP ERR short", "1")
+        io_lock.acquire()
         try:
             os.remove(path)
         except OSError:
             pass
+        finally:
+            io_lock.release()
         return _err(server, "short body %d left" % left, 400)
 
     status.set("UP OK %s" % name, "1")
+    _files_invalidate()
     played = False
     if (p.get("play") or "") in ("1", "true", "yes"):
         try:
@@ -317,8 +430,21 @@ def _handle_legacy(server, request):
     _err(server, "unknown action", 404)
 
 
-def _wrap(fn):
+def _handle_root(server, request):
+    """GET / → UI; GET /?action=… → stare API."""
+    if _params(request).get("action"):
+        return _handle_legacy(server, request)
+    return _handle_ui(server, request)
+
+
+def _wrap(fn, pause_gif=True):
+    """pause_gif=False dla lekkiego /status /files — bez zatrzymywania animacji."""
+
     def handler(request, conn):
+        from app import gif as gif_mod
+
+        if pause_gif:
+            gif_mod.http_begin()
         try:
             fn(_server, request)
         except Exception as e:
@@ -327,6 +453,9 @@ def _wrap(fn):
                 _err(_server, e, 500)
             except Exception:
                 pass
+        finally:
+            if pause_gif:
+                gif_mod.http_end()
 
     return handler
 
@@ -360,19 +489,26 @@ def loop():
         pass
 
     _patch_find_route()
+    _load_cache()
+    try:
+        _files_invalidate()  # start: raz SD zanim GIF zapełni CPU
+    except Exception as e:
+        print("files cache", e)
     _server = MicroPyServer(host="0.0.0.0", port=config.HTTP_PORT)
 
-    _server.add_route("/", _wrap(_handle_legacy))
-    _server.add_route("/status", _wrap(_handle_status))
-    _server.add_route("/files", _wrap(_handle_files))
-    _server.add_route("/play", _wrap(_handle_play))
-    _server.add_route("/delete", _wrap(_handle_delete))
-    _server.add_route("/pull", _wrap(lambda s, r: _handle_pull(s, r, False)))
-    _server.add_route("/pullplay", _wrap(lambda s, r: _handle_pull(s, r, True)))
-    _server.add_route("/upload", _wrap(_handle_upload), method="POST")
+    _server.add_route("/", _wrap(_handle_root, pause_gif=True))
+    _server.add_route("/index.html", _wrap(_handle_ui, pause_gif=True))
+    # lekki polling — bez pauzy GIFa
+    _server.add_route("/status", _wrap(_handle_status, pause_gif=False))
+    _server.add_route("/files", _wrap(_handle_files, pause_gif=False))
+    _server.add_route("/play", _wrap(_handle_play, pause_gif=True))
+    _server.add_route("/delete", _wrap(_handle_delete, pause_gif=True))
+    _server.add_route("/pull", _wrap(lambda s, r: _handle_pull(s, r, False), pause_gif=True))
+    _server.add_route("/pullplay", _wrap(lambda s, r: _handle_pull(s, r, True), pause_gif=True))
+    _server.add_route("/upload", _wrap(_handle_upload, pause_gif=True), method="POST")
 
     for name in _STATIC_JS:
-        _server.add_route("/" + name, _wrap(_handle_static))
+        _server.add_route("/" + name, _wrap(_handle_static, pause_gif=True))
 
     print("webserver http://%s:%d/  ui=%s" % (_ip or "0.0.0.0", config.HTTP_PORT, _UI_GZ))
     _server.start()

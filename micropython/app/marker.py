@@ -23,6 +23,10 @@ def seek_once():
     sd.init()
     cam = camera.get("gray")
     print("SEEK until first marker…")
+    from app import status as st
+
+    # flag=1 → idle: GIF gra dalej, HUD i tak pokazuje SEEK
+    st.set("SEEK marker", "1")
 
     n = 0
     t0 = ticks_ms()
@@ -35,6 +39,7 @@ def seek_once():
         )
         n += 1
         if ticks_diff(ticks_ms(), t0) >= 1000:
+            st.set("SEEK %s" % (msg or "…"), "1")
             if config.VERBOSE:
                 print("fps~%d" % n, "SEEK", msg)
             n = 0
@@ -50,15 +55,17 @@ def seek_once():
             continue
 
         print("LOCK", msg)
-        # Jeden lock: zapis SD + current.txt — bez równoległego SPI/SD z playera
         from app.gif import change_gif
+        from app import status as st
 
+        st.set("LOCK ok", "1")
         io_lock.acquire()
         try:
             _save_pgm(config.DRAWING_PGM, drawing, config.FRAME, config.FRAME)
             change_gif("drawing.pgm", _locked=True)
         except Exception as e:
             print("LOCK save/play", e)
+            st.set("LOCK err", "1")
         finally:
             io_lock.release()
         return True

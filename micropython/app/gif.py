@@ -10,7 +10,6 @@ import time
 import config
 from app import status
 from app.drawing import io_lock, open_asset
-from hw import display as display_hw
 from hw import sd
 
 _wanted = ""
@@ -21,6 +20,52 @@ _player = None
 _retry_at = 0
 _RETRY_MS = 2000
 _STATIC_POLL_MS = 200
+_check_at = 0
+_CHECK_MS = 750  # nie czytaj SD co każdy cykl GIFa
+_hud_at = 0
+_HUD_MS = 1500
+# ostatnie timingi klatek (z play_cycle) + gap między cyklami
+_stats = None
+_cycle_end = 0
+_gap_ms = 0
+_print_at = 0
+_PRINT_MS = 2000
+# HTTP: pauza GIFa między klatkami (nie w środku blit) + grace po ostatnim req
+_http_hold = 0
+_http_until = 0
+_HTTP_GRACE_MS = 400
+_in_cycle = False  # True podczas play_cycle — HTTP czeka zanim ruszy SD
+
+
+def http_begin():
+    """Webserver: zaczynamy request — GIF dokończy klatkę i stanie."""
+    global _http_hold, _http_until
+    _http_hold += 1
+    _http_until = time.ticks_add(time.ticks_ms(), _HTTP_GRACE_MS)
+
+
+def http_end():
+    """Webserver: request skończony — jeszcze chwilę trzymaj pauzę (kolejne assety)."""
+    global _http_hold, _http_until
+    if _http_hold > 0:
+        _http_hold -= 1
+    _http_until = time.ticks_add(time.ticks_ms(), _HTTP_GRACE_MS)
+
+
+def http_busy():
+    if _http_hold > 0:
+        return True
+    if _http_until and time.ticks_diff(_http_until, time.ticks_ms()) > 0:
+        return True
+    return False
+
+
+def http_begin_wait(timeout_ms=250):
+    """Pauza + poczekaj aż GIF wyjdzie z play_cycle (bezpieczne SD/HTTP alloc)."""
+    http_begin()
+    t0 = time.ticks_ms()
+    while _in_cycle and time.ticks_diff(time.ticks_ms(), t0) < timeout_ms:
+        time.sleep_ms(5)
 
 
 def _basename(name):
@@ -41,18 +86,27 @@ def _sd_path(name):
     return "%s/%s" % (config.SD_MOUNT, name)
 
 
-def read_path():
-    """Zwraca (name, token). Token zmienia się przy każdym change_gif — wymusza reload."""
-    sd.init()
+def read_path(_locked=False):
+    """Zwraca (name, token). Token zmienia się przy każdym change_gif — wymusza reload.
+
+    _locked=True gdy caller już trzyma io_lock.
+    """
+    if not _locked:
+        io_lock.acquire()
     try:
-        with open(config.CURRENT_GIF, "r") as f:
-            name = _basename(f.readline())
-            token = f.readline().strip()
-        return name, token
-    except OSError:
-        with open(config.CURRENT_GIF, "w") as f:
-            f.write("test.bin\n0\n")
-        return "test.bin", "0"
+        sd.init()
+        try:
+            with open(config.CURRENT_GIF, "r") as f:
+                name = _basename(f.readline())
+                token = f.readline().strip()
+            return name, token
+        except OSError:
+            with open(config.CURRENT_GIF, "w") as f:
+                f.write("test.bin\n0\n")
+            return "test.bin", "0"
+    finally:
+        if not _locked:
+            io_lock.release()
 
 
 def change_gif(name, _locked=False):
@@ -90,17 +144,23 @@ def now():
     return name
 
 
-def list_media():
-    """Lista .bin / .pgm na /sd (bez printów)."""
+def list_media(_locked=False):
+    """Lista .bin / .pgm na /sd (bez printów). _locked=True = caller trzyma io_lock."""
     import os
 
-    sd.init()
-    out = []
-    for n in sorted(os.listdir(config.SD_MOUNT)):
-        low = n.lower()
-        if low.endswith(".bin") or low.endswith(".pgm"):
-            out.append(n)
-    return out
+    if not _locked:
+        io_lock.acquire()
+    try:
+        sd.init()
+        out = []
+        for n in sorted(os.listdir(config.SD_MOUNT)):
+            low = n.lower()
+            if low.endswith(".bin") or low.endswith(".pgm"):
+                out.append(n)
+        return out
+    finally:
+        if not _locked:
+            io_lock.release()
 
 
 def ls():
@@ -111,12 +171,19 @@ def ls():
     return out
 
 
-def info():
-    """Stan playera do API/REPL."""
+def info(sd_read=False):
+    """Stan playera do API/REPL.
+
+    Domyślnie bez SD (cache w RAM) — bezpieczne przy pollingu HTTP podczas GIFa.
+    sd_read=True wymusza odczyt current.txt.
+    """
     from app import status as st
 
-    name, token = read_path()
-    return {
+    if sd_read or not (_wanted or _loaded):
+        name, token = read_path()
+    else:
+        name, token = _wanted or _loaded, _wanted_token or _loaded_token
+    out = {
         "wanted": name,
         "token": token,
         "loaded": _loaded,
@@ -124,6 +191,30 @@ def info():
         "idle": st.is_idle(),
         "msg": st.get()[0],
     }
+    if _stats:
+        out.update(_stats)
+    return out
+
+
+def stats():
+    """REPL: wypisz avg/max blit i lock wait (ms)."""
+    s = _stats
+    if not s:
+        print("stats: brak (jeszcze nie grano)")
+        return None
+    print(
+        "blit avg %s max %s | lock avg %s max %s | late %s overs %s | gap %s"
+        % (
+            s.get("blit_avg"),
+            s.get("blit_max"),
+            s.get("lock_avg"),
+            s.get("lock_max"),
+            s.get("late"),
+            s.get("overs"),
+            s.get("gap"),
+        )
+    )
+    return s
 
 
 def _close_player():
@@ -143,6 +234,15 @@ def _try_load_unlocked(name, token):
     global _player, _loaded, _loaded_token, _retry_at
     path = _sd_path(name)
     new = open_asset(path)
+    # dociągnij klatki + warmup blit (pierwszy cykl inaczej ~1s stutter)
+    if getattr(new, "kind", None) == "gif":
+        try:
+            new.warmup(locked=True)
+            if config.VERBOSE:
+                print("warmup", getattr(new, "_warmup_ms", "?"), "ms")
+        except Exception:
+            new.close()
+            raise
     old = _player
     _player = new
     _loaded = name
@@ -158,14 +258,17 @@ def _try_load_unlocked(name, token):
     return True
 
 
-def _check_update():
-    global _wanted, _wanted_token, _retry_at
+def _check_update(force=False):
+    global _wanted, _wanted_token, _retry_at, _check_at
     now = time.ticks_ms()
+    if not force and _check_at and time.ticks_diff(now, _check_at) < _CHECK_MS:
+        return False
+    _check_at = now
     ok = False
 
     io_lock.acquire()
     try:
-        name, token = read_path()
+        name, token = read_path(_locked=True)
         if not name:
             return False
 
@@ -191,31 +294,116 @@ def _check_update():
 
     if ok:
         gc.collect()
+        try:
+            from app.hud import invalidate
+
+            invalidate()
+        except Exception:
+            pass
     return ok
 
 
-def _proc():
-    _check_update()
-    disp = display_hw.get()
+def _maybe_hud(force=False):
+    global _hud_at
+    from app import hud
 
-    if not status.is_idle():
-        try:
-            disp.text("%s" % status.get()[0], 0, 0)
-        except Exception:
-            pass
-        time.sleep_ms(1000)
+    now = time.ticks_ms()
+    if force or (not _hud_at) or time.ticks_diff(now, _hud_at) >= _HUD_MS:
+        hud.draw(force=force)
+        _hud_at = now
+
+
+def _should_pause():
+    """Pauza: HTTP / DL / UP / WIFI — nie SEEK."""
+    if http_busy():
+        return True
+    if status.is_idle():
+        return False
+    msg = (status.get()[0] or "").upper()
+    for key in ("DL ", "UP ", "WIFI CONN", "P "):
+        if msg.startswith(key) or key.strip() in msg:
+            return True
+    if msg.startswith("P ") or msg.startswith("R "):
+        return True
+    return False
+
+
+def _record_stats(p, gap):
+    global _stats, _print_at
+    s = getattr(p, "last_stats", None)
+    if not s:
+        return
+    # kopia + gap między cyklami (HUD/SD/check)
+    out = {
+        "blit_avg": s.get("blit_avg", 0),
+        "blit_max": s.get("blit_max", 0),
+        "lock_avg": s.get("lock_avg", 0),
+        "lock_max": s.get("lock_max", 0),
+        "late": s.get("late", 0),
+        "overs": s.get("overs", 0),
+        "n": s.get("n", 0),
+        "gap": gap,
+    }
+    _stats = out
+    now = time.ticks_ms()
+    # zawsze loguj gdy stutter sygnał (lock/late/overs/duży gap), albo co 2s
+    # loguj stutter albo okresowo (HUD i tak pokazuje na bieżąco)
+    interesting = (
+        out["lock_max"] > 5
+        or out["late"] > 0
+        or out["overs"] > 0
+        or gap > 40
+        or out["blit_max"] > 80
+        or out["blit_max"] > out["blit_avg"] * 2 + 8
+    )
+    due = (not _print_at) or time.ticks_diff(now, _print_at) >= _PRINT_MS
+    if interesting or due:
+        _print_at = now
+        print(
+            "T blit %s/%s lock %s/%s late %s overs %s gap %s"
+            % (
+                out["blit_avg"],
+                out["blit_max"],
+                out["lock_avg"],
+                out["lock_max"],
+                out["late"],
+                out["overs"],
+                gap,
+            )
+        )
+
+
+def _proc():
+    global _cycle_end, _gap_ms
+    # zawsze force przy starcie / po zmianie — throttle nie może zablokować 1. load
+    _check_update(force=not _loaded)
+
+    if _should_pause():
+        # podczas HTTP nie wal w SPI HUD-em — zostaw ostatnią pełną klatkę
+        if not http_busy():
+            _maybe_hud(force=True)
+        time.sleep_ms(50 if http_busy() else 400)
         return 0, 0, 0
 
     p = _player
     if p is None:
+        _maybe_hud()
         time.sleep_ms(200)
         return 0, 0, 0
 
+    if _cycle_end:
+        _gap_ms = time.ticks_diff(time.ticks_ms(), _cycle_end)
+    else:
+        _gap_ms = 0
+
     if p.static:
-        # PGM: jedna klatka, potem tylko czekaj na zmianę pliku / status
         mx, avg, tot = p.play_cycle()
+        _record_stats(p, _gap_ms)
+        _cycle_end = time.ticks_ms()
+        _maybe_hud(force=True)
         while True:
             time.sleep_ms(_STATIC_POLL_MS)
+            _maybe_hud()
             if _check_update():
                 break
             if not status.is_idle():
@@ -224,19 +412,35 @@ def _proc():
                 break
         return mx, avg, tot
 
-    return p.play_cycle()
+    # GIF: cykl z możliwością stopu między klatkami (HTTP)
+    global _in_cycle
+    _in_cycle = True
+    try:
+        mx, avg, tot = p.play_cycle(stop_fn=http_busy)
+    finally:
+        _in_cycle = False
+    _record_stats(p, _gap_ms)
+    _cycle_end = time.ticks_ms()
+    if not http_busy():
+        _maybe_hud()
+        try:
+            from app.webserver import refresh_files_idle
+
+            refresh_files_idle()
+        except Exception:
+            pass
+    return mx, avg, tot
 
 
 def loop():
-    global _loaded
+    global _loaded, _loaded_token
     while True:
         try:
-            mx, avg, tot = _proc()
-            if config.VERBOSE and tot:
-                print("T: max %s avg %s tot %s" % (mx, avg, tot))
+            _proc()
         except Exception as e:
-            if config.VERBOSE:
-                print("play err", e)
+            print("play err", e)
+            # wymuś reload tego samego pliku (token clear)
             _close_player()
             _loaded = ""
-            time.sleep_ms(500)
+            _loaded_token = ""
+            time.sleep_ms(200)

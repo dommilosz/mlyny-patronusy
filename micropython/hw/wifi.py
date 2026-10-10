@@ -83,6 +83,14 @@ def connect_sta(timeout_s=None):
                 time.sleep(1)
 
         if wlan.isconnected():
+            # domyślny WiFi PS dokłada ~100–300 ms do każdego HTTP
+            try:
+                wlan.config(pm=0)
+            except Exception:
+                try:
+                    wlan.config(pm=network.WLAN.PM_NONE)
+                except Exception:
+                    pass
             ip = _ip_of(wlan)
             print("wifi sta ok", ip)
             status.set("WIFI SUCC %s %s" % (ssid, ip), "1")

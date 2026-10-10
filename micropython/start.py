@@ -91,6 +91,13 @@ def run():
     display.init()
     ram.init()
 
+    try:
+        from app import hud
+
+        hud.draw(force=True)
+    except Exception:
+        pass
+
     _thread.stack_size(1024 * 24)
     _thread.start_new_thread(_spawn_threads, ())
     print("start: ok")
