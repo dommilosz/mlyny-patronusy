@@ -4,6 +4,10 @@ UI: GET /  (index.html.gz)
 JS:  GET /app.js /file-manager.js /gif-processor.js /ui-manager.js /gifuct-js.min.js
 API:
   GET  /status /files /play /delete /pull /pullplay
+  GET  /wifi /wifi/scan
+  POST /wifi          JSON {ssid, password, reconnect?}
+  GET  /cam/frame.bmp  klatka grayscale jako BMP
+  GET  /cam/markers    JSON finders + content quad
   POST /upload?name=&play=1
 """
 
@@ -19,6 +23,7 @@ from micropyserver import MicroPyServer
 from app import status
 from app.drawing import io_lock
 from app.gif import info, list_media, play
+from hw import camera
 from hw import sd
 from hw import wifi
 from util.file_download import download_file
@@ -45,6 +50,7 @@ _STATIC_JS = (
     "gif-processor.js",
     "ui-manager.js",
     "gifuct-js.min.js",
+    "cam-wifi.js",
 )
 
 _server = None
@@ -266,7 +272,193 @@ def _handle_status(server, request):
     data = info(sd_read=False)
     data["ok"] = True
     data["ip"] = _ip
+    try:
+        w = wifi.status_info()
+        data["wifi"] = {
+            "mode": w.get("mode"),
+            "ip": w.get("ip") or _ip,
+            "ssid_cfg": w.get("ssid_cfg"),
+            "sta": w.get("sta"),
+            "ap": w.get("ap"),
+        }
+    except Exception as e:
+        data["wifi"] = {"ok": False, "error": str(e)}
     _json(server, data)
+
+
+def _read_body(server, request, max_len=2048):
+    """Odbierz body POST (nagłówki już w request; reszta z socketa)."""
+    parts = request.split("\r\n\r\n", 1)
+    body = parts[1] if len(parts) > 1 else ""
+    if isinstance(body, bytes):
+        body = body.decode()
+    cl = _header(request, "Content-Length")
+    need = 0
+    if cl:
+        try:
+            need = int(cl)
+        except ValueError:
+            need = 0
+    if need > max_len:
+        raise ValueError("body too large")
+    have = len(body.encode()) if body else 0
+    # przybliżenie: body w request jako str (utf-8)
+    if need and have < need:
+        left = need - have
+        chunks = [body.encode() if body else b""]
+        conn = server._connect
+        while left > 0:
+            chunk = conn.recv(min(_CHUNK, left))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            left -= len(chunk)
+        body = b"".join(chunks).decode()
+    return body
+
+
+def _parse_wifi_body(server, request):
+    """JSON albo form-urlencoded → dict."""
+    raw = _read_body(server, request).strip()
+    if not raw:
+        # fallback: query string
+        return dict(_params(request))
+    if raw.startswith("{"):
+        return json.loads(raw)
+    return utils.parse_query_string(raw) or {}
+
+
+def _xy_list(pts):
+    """Lista punktów z mlyny → [[x,y], ...] (int)."""
+    out = []
+    if not pts:
+        return out
+    for p in pts:
+        try:
+            if isinstance(p, (tuple, list)) and len(p) >= 2:
+                out.append([int(p[0]), int(p[1])])
+            else:
+                out.append([int(p.x), int(p.y)])
+        except Exception:
+            try:
+                out.append([int(p[0]), int(p[1])])
+            except Exception:
+                pass
+    return out
+
+
+def _handle_wifi_get(server, request):
+    try:
+        info = wifi.status_info()
+        info["ok"] = True
+        _json(server, info)
+    except Exception as e:
+        _err(server, e, 500)
+
+
+def _handle_wifi_scan(server, request):
+    try:
+        nets = wifi.scan()
+        _json(server, {"ok": True, "networks": nets})
+    except Exception as e:
+        _err(server, e, 500)
+
+
+def _handle_wifi_post(server, request):
+    global _ip
+    try:
+        data = _parse_wifi_body(server, request)
+    except Exception as e:
+        return _err(server, e, 400)
+    ssid = (data.get("ssid") or "").strip()
+    if "password" in data:
+        password = data.get("password")
+        if password is None:
+            password = ""
+        else:
+            password = str(password)
+    else:
+        # brak pola password → zostaw stare hasło
+        _old_ssid, password = wifi.read_sta_config()
+    if not ssid:
+        return _err(server, "ssid required")
+    try:
+        wifi.save_sta_config(ssid, password)
+    except Exception as e:
+        return _err(server, e, 500)
+
+    reconnect = str(data.get("reconnect") or "1").lower() in ("1", "true", "yes")
+    ip = None
+    if reconnect:
+        status.set("WIFI SAVE…", "1")
+        try:
+            ip = wifi.reconnect_sta()
+            if ip:
+                _ip = _as_ip(ip)
+                status.set("WIFI SUCC %s %s" % (ssid, _ip), "1")
+            else:
+                status.set("WIFI CONN ERR", "1")
+        except Exception as e:
+            status.set("WIFI ERR", "1")
+            return _json(
+                server,
+                {
+                    "ok": True,
+                    "saved": True,
+                    "ssid": ssid,
+                    "reconnected": False,
+                    "error": str(e),
+                    "wifi": wifi.status_info(),
+                },
+            )
+    _json(
+        server,
+        {
+            "ok": True,
+            "saved": True,
+            "ssid": ssid,
+            "reconnected": bool(ip),
+            "ip": ip or _ip,
+            "wifi": wifi.status_info(),
+        },
+    )
+
+
+def _handle_cam_frame(server, request):
+    """Klatka kamery (grayscale) jako BMP 8-bit."""
+    try:
+        cam = camera.get("gray")
+        gray = camera.capture_gray240(cam)
+        bmp = camera.gray_to_bmp8(gray, config.FRAME, config.FRAME)
+        _send_bytes(server, bmp, "image/bmp", encoding=None, cacheable=False)
+    except Exception as e:
+        _err(server, e, 500)
+
+
+def _handle_cam_markers(server, request):
+    """Detekcja znacznika na bieżącej klatce → JSON."""
+    try:
+        import mlyny
+
+        cam = camera.get("gray")
+        gray = camera.capture_gray240(cam)
+        ok, finders, content, _binary, msg = mlyny.detect_marker(
+            gray, config.FRAME, config.FRAME, 4
+        )
+        _json(
+            server,
+            {
+                "ok": True,
+                "lock": bool(ok),
+                "msg": msg or "",
+                "w": config.FRAME,
+                "h": config.FRAME,
+                "finders": _xy_list(finders),
+                "content": _xy_list(content),
+            },
+        )
+    except Exception as e:
+        _err(server, e, 500)
 
 
 def _handle_files(server, request):
@@ -506,6 +698,12 @@ def loop():
     _server.add_route("/pull", _wrap(lambda s, r: _handle_pull(s, r, False), pause_gif=True))
     _server.add_route("/pullplay", _wrap(lambda s, r: _handle_pull(s, r, True), pause_gif=True))
     _server.add_route("/upload", _wrap(_handle_upload, pause_gif=True), method="POST")
+
+    _server.add_route("/wifi", _wrap(_handle_wifi_get, pause_gif=False))
+    _server.add_route("/wifi", _wrap(_handle_wifi_post, pause_gif=True), method="POST")
+    _server.add_route("/wifi/scan", _wrap(_handle_wifi_scan, pause_gif=True))
+    _server.add_route("/cam/frame.bmp", _wrap(_handle_cam_frame, pause_gif=True))
+    _server.add_route("/cam/markers", _wrap(_handle_cam_markers, pause_gif=True))
 
     for name in _STATIC_JS:
         _server.add_route("/" + name, _wrap(_handle_static, pause_gif=True))

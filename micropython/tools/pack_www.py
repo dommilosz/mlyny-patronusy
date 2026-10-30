@@ -16,6 +16,7 @@ SOURCES = (
     "gif-processor.js",
     "ui-manager.js",
     "gifuct-js.min.js",
+    "cam-wifi.js",
 )
 
 
