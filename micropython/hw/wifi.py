@@ -52,8 +52,11 @@ def sta_ip():
     return None
 
 
-def connect_sta(timeout_s=None):
-    """Łączy do routera wg /sd/wifi.txt. Zwraca IP albo None."""
+def connect_sta(timeout_s=None, progress=None):
+    """Łączy do routera wg /sd/wifi.txt. Zwraca IP albo None.
+
+    progress(msg) — opcjonalny callback co ~200 ms (loader).
+    """
     if timeout_s is None:
         timeout_s = config.WIFI_TIMEOUT_S
 
@@ -67,6 +70,11 @@ def connect_sta(timeout_s=None):
         status.set("WIFI CONN")
         if config.VERBOSE:
             print("wifi sta →", ssid)
+        if progress:
+            try:
+                progress("STA %s" % _decode(ssid)[:16])
+            except Exception:
+                pass
 
         wlan = _sta()
         wlan.active(True)
@@ -77,10 +85,17 @@ def connect_sta(timeout_s=None):
             except OSError:
                 # równoległy connect / już w trakcie
                 pass
-            for _ in range(timeout_s):
+            # poll co 200 ms — szybciej widać sukces (timeout bez zmian)
+            n = int(timeout_s * 5) if timeout_s else 50
+            for i in range(n):
                 if wlan.isconnected():
                     break
-                time.sleep(1)
+                if progress and (i % 2) == 0:
+                    try:
+                        progress("WiFi %d.%ds" % (i // 5, (i * 2) % 10))
+                    except Exception:
+                        pass
+                time.sleep_ms(200)
 
         if wlan.isconnected():
             # domyślny WiFi PS dokłada ~100–300 ms do każdego HTTP
@@ -92,20 +107,43 @@ def connect_sta(timeout_s=None):
                 except Exception:
                     pass
             ip = _ip_of(wlan)
-            print("wifi sta ok", ip)
+            if config.VERBOSE:
+                print("wifi sta ok", ip)
             status.set("WIFI SUCC %s %s" % (ssid, ip), "1")
             return ip
 
-        print("wifi sta err")
+        if config.VERBOSE:
+            print("wifi sta err")
         status.set("WIFI CONN ERR")
         return None
     finally:
         _lock.release()
 
 
+def device_suffix():
+    """Unikalny sufiks z machine.unique_id() (ostatnie 3 bajty → 6 hex)."""
+    try:
+        import machine
+
+        uid = machine.unique_id()
+        if not uid:
+            return "000000"
+        # ESP32: unique_id ≈ MAC — ostatnie 3 B wystarczą na 20 urządzeń i czytelne SSID
+        tail = uid[-3:] if len(uid) >= 3 else uid
+        return "".join("%02X" % b for b in tail)
+    except Exception:
+        return "000000"
+
+
+def ap_ssid():
+    """SSID AP unikalne per płytka: mlyny-cam-A1B2C3."""
+    base = (getattr(config, "AP_SSID", None) or "mlyny-cam").strip() or "mlyny-cam"
+    return "%s-%s" % (base, device_suffix())
+
+
 def start_ap(ssid=None, password=None):
-    """Uruchamia Access Point. Zwraca IP."""
-    ssid = ssid or config.AP_SSID
+    """Uruchamia Access Point. Zwraca IP. SSID domyślnie z nr seryjnego urządzenia."""
+    ssid = ssid or ap_ssid()
     password = password or config.AP_PASS
     ap_if = getattr(network, "AP_IF", None)
     if ap_if is None:
@@ -117,19 +155,25 @@ def start_ap(ssid=None, password=None):
     ip = ap.ifconfig()[0]
     if isinstance(ip, bytes):
         ip = ip.decode()
-    print("wifi ap ok SSID=%s http://%s/" % (ssid, ip))
+    if config.VERBOSE:
+        print("wifi ap ok SSID=%s http://%s/" % (ssid, ip))
     return ip
 
 
-def connect(prefer_sta=True):
+def connect(prefer_sta=True, progress=None, sta_timeout_s=None):
     """
     prefer_sta=True → najpierw /sd/wifi.txt, przy failu AP.
     prefer_sta=False → od razu AP (podgląd kamery).
     """
     if prefer_sta:
-        ip = connect_sta()
+        ip = connect_sta(timeout_s=sta_timeout_s, progress=progress)
         if ip:
             return ip
+        if progress:
+            try:
+                progress("STA fail → AP")
+            except Exception:
+                pass
     return start_ap()
 
 
@@ -215,7 +259,7 @@ def status_info():
                 try:
                     info["ap"]["ssid"] = _decode(ap.config("ssid"))
                 except Exception:
-                    info["ap"]["ssid"] = config.AP_SSID
+                    info["ap"]["ssid"] = ap_ssid()
             if info["mode"] == "off":
                 info["mode"] = "ap"
                 info["ip"] = info["ap"]["ip"]
@@ -224,6 +268,8 @@ def status_info():
     except Exception as e:
         info["ap_error"] = str(e)
 
+    info["device_id"] = device_suffix()
+    info["ap_ssid_default"] = ap_ssid()
     return info
 
 

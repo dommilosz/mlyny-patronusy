@@ -35,6 +35,8 @@ _http_hold = 0
 _http_until = 0
 _HTTP_GRACE_MS = 400
 _in_cycle = False  # True podczas play_cycle — HTTP czeka zanim ruszy SD
+# przyciski: tylko kolejka Δ, bez SD w wątku buttons (spam = 1 zmiana)
+_pending_delta = 0
 
 
 def http_begin():
@@ -171,6 +173,88 @@ def ls():
     return out
 
 
+def step_request(delta):
+    """Przycisk: dopisz Δ do kolejki (scalane). Bez SD / bez io_lock."""
+    global _pending_delta
+    if not delta:
+        return
+    _pending_delta += int(delta)
+
+
+def is_stable():
+    """True gdy nie ładuje / nie gra cyklu / brak kolejki — bezpieczne dla kamery."""
+    if _in_cycle:
+        return False
+    if _pending_delta:
+        return False
+    if _wanted and (_wanted != _loaded or _wanted_token != _loaded_token):
+        return False
+    return True
+
+
+def _apply_pending_step():
+    """Wywołaj z wątku GIFa między cyklami — jedna zmiana pliku na raz."""
+    global _pending_delta
+    if _ui_hold():
+        return None
+    d = _pending_delta
+    if not d:
+        return None
+    _pending_delta = 0
+    # spam next×5 → jeden skok o 5, nie 5× load
+    name = _step(d)
+    if name:
+        print("step", d, "→", name)
+    return name
+
+
+def _step(delta):
+    """Przesuń o delta w liście mediów (cyklicznie). Zwraca nową nazwę lub None."""
+    if not delta:
+        return None
+    t0 = time.ticks_ms()
+    while not io_lock.acquire(False):
+        if time.ticks_diff(time.ticks_ms(), t0) > 500:
+            # oddaj Δ z powrotem — spróbujemy w następnym cyklu
+            global _pending_delta
+            _pending_delta += delta
+            print("prev/next: lock busy, defer", delta)
+            return None
+        time.sleep_ms(10)
+        try:
+            from app import watchdog
+
+            watchdog.feed()
+        except Exception:
+            pass
+    try:
+        files = list_media(_locked=True)
+        if not files:
+            return None
+        cur, _tok = read_path(_locked=True)
+        try:
+            i = files.index(cur) if cur else 0
+        except ValueError:
+            i = 0
+        name = files[(i + delta) % len(files)]
+        if name == cur and len(files) > 1 and (delta % len(files)) == 0:
+            return cur
+        change_gif(name, _locked=True)
+        return name
+    finally:
+        io_lock.release()
+
+
+def next():
+    """Następny plik (REPL) — od razu; przyciski używają step_request."""
+    return _step(1)
+
+
+def prev():
+    """Poprzedni plik (REPL)."""
+    return _step(-1)
+
+
 def info(sd_read=False):
     """Stan playera do API/REPL.
 
@@ -232,12 +316,24 @@ def _close_player():
 def _try_load_unlocked(name, token):
     """Ładuje nowy player. Wymaga io_lock. Przy błędzie zostawia stary."""
     global _player, _loaded, _loaded_token, _retry_at
+    t0 = time.ticks_ms()
     path = _sd_path(name)
     new = open_asset(path)
-    # dociągnij klatki + warmup blit (pierwszy cykl inaczej ~1s stutter)
-    if getattr(new, "kind", None) == "gif":
+    t_open = time.ticks_diff(time.ticks_ms(), t0)
+    # warmup (prefetch+blit) — podczas boota ODKŁADAMY: trzyma SPI ~1s i blokuje loader
+    warm_ms = 0
+    defer_warm = False
+    try:
+        from app import boot
+
+        defer_warm = bool(boot.busy())
+    except Exception:
+        pass
+    if getattr(new, "kind", None) == "gif" and not defer_warm:
         try:
+            tw = time.ticks_ms()
             new.warmup(locked=True)
+            warm_ms = time.ticks_diff(time.ticks_ms(), tw)
             if config.VERBOSE:
                 print("warmup", getattr(new, "_warmup_ms", "?"), "ms")
         except Exception:
@@ -253,6 +349,18 @@ def _try_load_unlocked(name, token):
             old.close()
         except Exception:
             pass
+    total = time.ticks_diff(time.ticks_ms(), t0)
+    if getattr(config, "BOOT_TIMING", False):
+        print(
+            "BOOT_T load %s kind=%s open=%dms warm=%dms total=%dms defer=%s"
+            % (name, getattr(new, "kind", "?"), t_open, warm_ms, total, defer_warm)
+        )
+    try:
+        from app import boot
+
+        boot.mark("gif.load:%s" % name[:16])
+    except Exception:
+        pass
     if config.VERBOSE:
         print("play →", name, new.kind)
     return True
@@ -260,6 +368,9 @@ def _try_load_unlocked(name, token):
 
 def _check_update(force=False):
     global _wanted, _wanted_token, _retry_at, _check_at
+    # nie ładuj z SD gdy SEEK/WiFi — kamera + SD = hang (boot OK — ładujemy pod loaderem)
+    if _ui_hold():
+        return False
     now = time.ticks_ms()
     if not force and _check_at and time.ticks_diff(now, _check_at) < _CHECK_MS:
         return False
@@ -268,6 +379,8 @@ def _check_update(force=False):
 
     io_lock.acquire()
     try:
+        if _ui_hold():
+            return False
         name, token = read_path(_locked=True)
         if not name:
             return False
@@ -295,6 +408,12 @@ def _check_update(force=False):
     if ok:
         gc.collect()
         try:
+            from hw.display import clear_letterbox
+
+            clear_letterbox()
+        except Exception:
+            pass
+        try:
             from app.hud import invalidate
 
             invalidate()
@@ -304,26 +423,54 @@ def _check_update(force=False):
 
 
 def _maybe_hud(force=False):
-    global _hud_at
-    from app import hud
+    # HUD wyłączony — paski góra/dół zostają czarne
+    return
 
-    now = time.ticks_ms()
-    if force or (not _hud_at) or time.ticks_diff(now, _hud_at) >= _HUD_MS:
-        hud.draw(force=force)
-        _hud_at = now
+
+def _overlay_busy():
+    """Boot / WiFi UI / SEEK — nie blitować po ekranie UI."""
+    try:
+        from app import boot
+
+        if boot.busy():
+            return True
+    except Exception:
+        pass
+    return _ui_hold()
+
+
+def _ui_hold():
+    """WiFi / SEEK — też nie ładuj z SD (kamera). Boot NIE blokuje loada."""
+    try:
+        from app import ui
+
+        return ui.busy()
+    except Exception:
+        return False
 
 
 def _should_pause():
-    """Pauza: HTTP / DL / UP / WIFI — nie SEEK."""
+    """Pauza: HTTP / DL / UP / WIFI UI / SEEK."""
     if http_busy():
+        return True
+    if _overlay_busy():
         return True
     if status.is_idle():
         return False
     msg = (status.get()[0] or "").upper()
-    for key in ("DL ", "UP ", "WIFI CONN", "P "):
+    for key in ("DL ", "UP ", "WIFI", "SEEK", "P "):
         if msg.startswith(key) or key.strip() in msg:
             return True
     if msg.startswith("P ") or msg.startswith("R "):
+        return True
+    return False
+
+
+def _stop_play():
+    """Stop między klatkami GIFa (HTTP / overlay / kolejka prev/next)."""
+    if http_busy() or _overlay_busy():
+        return True
+    if _pending_delta:
         return True
     return False
 
@@ -375,14 +522,39 @@ def _record_stats(p, gap):
 
 def _proc():
     global _cycle_end, _gap_ms
+    # boot: wolno ŁADOWAĆ media (postęp), ale nie blitować po loaderze
+    try:
+        from app import boot
+
+        if boot.busy():
+            _check_update(force=not _loaded)
+            if _loaded:
+                boot.media_ready(_loaded)
+            time.sleep_ms(40)
+            return 0, 0, 0
+    except Exception:
+        pass
+
+    # najpierw pauza — bez load/warmup/blit nad WiFi/SEEK
+    if _should_pause():
+        time.sleep_ms(50 if http_busy() else 200)
+        return 0, 0, 0
+
+    # zmiana pliku z kolejki przycisków (między cyklami, nie w wątku buttons)
+    _apply_pending_step()
+
     # zawsze force przy starcie / po zmianie — throttle nie może zablokować 1. load
     _check_update(force=not _loaded)
+    if _loaded:
+        try:
+            from app import boot
+
+            boot.media_ready(_loaded)
+        except Exception:
+            pass
 
     if _should_pause():
-        # podczas HTTP nie wal w SPI HUD-em — zostaw ostatnią pełną klatkę
-        if not http_busy():
-            _maybe_hud(force=True)
-        time.sleep_ms(50 if http_busy() else 400)
+        time.sleep_ms(50 if http_busy() else 200)
         return 0, 0, 0
 
     p = _player
@@ -403,25 +575,27 @@ def _proc():
         _maybe_hud(force=True)
         while True:
             time.sleep_ms(_STATIC_POLL_MS)
+            if _overlay_busy() or (not status.is_idle()):
+                break
+            if _pending_delta:
+                break
             _maybe_hud()
             if _check_update():
-                break
-            if not status.is_idle():
                 break
             if _player is not p:
                 break
         return mx, avg, tot
 
-    # GIF: cykl z możliwością stopu między klatkami (HTTP)
+    # GIF: stop między klatkami przy HTTP / WiFi UI / SEEK / pending step
     global _in_cycle
     _in_cycle = True
     try:
-        mx, avg, tot = p.play_cycle(stop_fn=http_busy)
+        mx, avg, tot = p.play_cycle(stop_fn=_stop_play)
     finally:
         _in_cycle = False
     _record_stats(p, _gap_ms)
     _cycle_end = time.ticks_ms()
-    if not http_busy():
+    if not _stop_play():
         _maybe_hud()
         try:
             from app.webserver import refresh_files_idle
@@ -434,8 +608,12 @@ def _proc():
 
 def loop():
     global _loaded, _loaded_token
+    from app import watchdog
+
+    watchdog.start()
     while True:
         try:
+            watchdog.feed()
             _proc()
         except Exception as e:
             print("play err", e)
@@ -444,3 +622,4 @@ def loop():
             _loaded = ""
             _loaded_token = ""
             time.sleep_ms(200)
+            watchdog.feed()

@@ -29,4 +29,5 @@ def init():
     )
     os.mount(sd, config.SD_MOUNT)
     _mounted = True
-    print("sd ok", config.SD_MOUNT)
+    if config.VERBOSE:
+        print("sd ok", config.SD_MOUNT)

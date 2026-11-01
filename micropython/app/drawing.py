@@ -7,6 +7,7 @@ Jeden io_lock na SD+SPI — bez tego wątki marker/player wieszają ESP32.
 import _thread
 import gc
 
+import config
 from hw import display as display_hw
 
 # Współdzielony z gif.py / marker.py (nie reentrant).
@@ -167,8 +168,12 @@ class GifPlayer:
         self.frames[self._idx][1] = data
         self._idx = (self._idx + 1) % self.frameno
 
-    def draw_frame(self, frame, xoff=0, yoff=0):
+    def draw_frame(self, frame, xoff=None, yoff=None):
         """Caller powinien trzymać io_lock (albo użyć play_cycle)."""
+        if xoff is None:
+            xoff = config.FRAME_X
+        if yoff is None:
+            yoff = config.FRAME_Y
         if frame < 0 or frame >= self.frameno:
             raise ValueError("frame")
         while self.frames[frame][1] is None:
@@ -369,7 +374,7 @@ class PgmPlayer:
             _safe_close_file(f)
             raise
 
-    def draw(self, x0=0, y0=0):
+    def draw(self, x0=None, y0=None):
         """Rysuje PGM (bierze io_lock)."""
         io_lock.acquire()
         try:
@@ -377,7 +382,11 @@ class PgmPlayer:
         finally:
             io_lock.release()
 
-    def _draw_unlocked(self, x0=0, y0=0):
+    def _draw_unlocked(self, x0=None, y0=None):
+        if x0 is None:
+            x0 = config.FRAME_X
+        if y0 is None:
+            y0 = config.FRAME_Y
         if self._closed:
             raise OSError("pgm closed")
         if self._drawn:
@@ -464,7 +473,7 @@ def open_asset(path):
             _safe_close_file(f)
 
 
-def draw_pgm(path, x0=0, y0=0):
+def draw_pgm(path, x0=None, y0=None):
     """Jednorazowe narysowanie PGM."""
     p = open_asset(path)
     try:
@@ -489,5 +498,5 @@ class Gif(GifPlayer):
     def fetch_frame(self):
         self._fetch()
 
-    def draw(self, frame, _x0=0, _y0=0):
+    def draw(self, frame, _x0=None, _y0=None):
         self.draw_frame(frame, _x0, _y0)

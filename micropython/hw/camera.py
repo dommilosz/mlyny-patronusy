@@ -1,9 +1,28 @@
 import _thread
+import time
 
 import config
 
 _cam = None
+_mode = None
 _lock = _thread.allocate_lock()
+
+
+def _make(mode, fb_count):
+    from camera import Camera, PixelFormat, FrameSize
+
+    if mode == "jpeg":
+        return Camera(
+            pixel_format=PixelFormat.JPEG,
+            frame_size=FrameSize.R240X240,
+            jpeg_quality=config.JPEG_QUALITY,
+            fb_count=fb_count,
+        )
+    return Camera(
+        pixel_format=PixelFormat.GRAYSCALE,
+        frame_size=FrameSize.R240X240,
+        fb_count=fb_count,
+    )
 
 
 def init(mode="gray"):
@@ -11,34 +30,41 @@ def init(mode="gray"):
     Inicjalizuje OV2640.
     mode: "gray" (marker) albo "jpeg" (podgląd web).
     """
-    global _cam
+    global _cam, _mode
     if _cam is not None:
         return _cam
 
-    from camera import Camera, PixelFormat, FrameSize
-
-    if mode == "jpeg":
-        cam = Camera(
-            pixel_format=PixelFormat.JPEG,
-            frame_size=FrameSize.R240X240,
-            jpeg_quality=config.JPEG_QUALITY,
-            fb_count=2,
-        )
-    else:
-        cam = Camera(
-            pixel_format=PixelFormat.GRAYSCALE,
-            frame_size=FrameSize.R240X240,
-            fb_count=2,
-        )
-    cam.init()
-    if mode == "jpeg":
+    last = None
+    # fb_count=2 bywa EOPNOTSUPP przy starcie (PSRAM/timing) — fallback do 1 + retry
+    for fb in (2, 1, 1):
         try:
-            cam.quality = config.JPEG_QUALITY
-        except Exception:
-            pass
-    _cam = cam
-    print("camera ok", mode, config.FRAME)
-    return _cam
+            try:
+                from app import watchdog
+
+                watchdog.feed()
+            except Exception:
+                pass
+            cam = _make(mode, fb)
+            cam.init()
+            if mode == "jpeg":
+                try:
+                    cam.quality = config.JPEG_QUALITY
+                except Exception:
+                    pass
+            _cam = cam
+            _mode = mode
+            print("camera ok", mode, config.FRAME, "fb", fb)
+            return _cam
+        except Exception as e:
+            last = e
+            print("camera init fail", e, "fb", fb)
+            try:
+                cam.deinit()
+            except Exception:
+                pass
+            time.sleep_ms(200)
+
+    raise last if last else OSError("camera init failed")
 
 
 def get(mode="gray"):
@@ -120,4 +146,3 @@ def gray_to_bmp8(buf, w, h):
         out[dest : dest + w] = src[row_off : row_off + w]
         dest += row
     return out
-

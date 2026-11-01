@@ -22,4 +22,5 @@ def init():
     os.VfsFat.mkfs(dev)
     os.mount(dev, config.RAM_MOUNT)
     _mounted = True
-    print("ram ok", config.RAM_MOUNT)
+    if config.VERBOSE:
+        print("ram ok", config.RAM_MOUNT)
