@@ -71,12 +71,12 @@ w `config.py` (rotacja 0/90/180/270, `DISPLAY_HFLIP` / `DISPLAY_VFLIP`).
 ## 2. Co jest potrzebne na komputerze
 
 - **Thonny** (na warsztatach wersja Portable, <https://thonny.org>) — edytor + konsola MicroPythona + menedżer plików.
-- Do wgrania firmware: esptool — na Windows gotowy `esptool.exe`
-  z [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip),
-  na innych systemach `pip install esptool`.
+- **esptool** do wgrania firmware — gotowy `esptool.exe` z
+  [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip)
+  (nie trzeba instalować Pythona).
 
-Port szeregowy płytki: w Windows `COMx` (Menedżer urządzeń → Porty), w Linux
-`/dev/ttyACM0`, w macOS `/dev/cu.usbmodem…`. Poniżej zamień `PORT` na swój.
+Instrukcja jest pisana pod **Windows**. Port płytki to `COMx`: otwórz *Menedżer urządzeń → Porty (COM i LPT)*,
+podłącz płytkę i zobacz, który port się pojawił (np. `COM5`).
 
 ---
 
@@ -95,14 +95,24 @@ Firmware pobierz z [folderu z plikami](https://nc.atos-iks.de/index.php/s/Gd4sx3
 
 Firmware wgrywamy przez **esptool**:
 
-```bash
-esptool --chip esp32s3 --port PORT erase-flash
-esptool --chip esp32s3 --port PORT --baud 460800 write-flash 0x0 \
-    marker-detector/firmware/ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin
-```
+1. Rozpakuj `esptool-v5.6.0-windows-amd64.zip` i skopiuj plik
+   `ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin` do folderu, w którym jest `esptool.exe`.
+2. W tym folderze kliknij pasek adresu w Eksploratorze, wpisz `cmd` i naciśnij Enter —
+   otworzy się Wiersz polecenia w tym folderze.
+3. Wejdź w tryb bootloadera (wyżej) i sprawdź numer portu w Menedżerze urządzeń.
+4. Wyczyść pamięć (zamień `COM5` na swój port):
 
-Na Windows z pobranego zipa: `esptool.exe` zamiast `esptool`, port np. `COM5`.
-Starsze esptool (v4) używają `esptool.py` oraz `erase_flash` / `write_flash`.
+   ```bat
+   esptool.exe --chip esp32s3 --port COM5 erase-flash
+   ```
+
+5. Wgraj firmware:
+
+   ```bat
+   esptool.exe --chip esp32s3 --port COM5 --baud 460800 write-flash 0x0 ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin
+   ```
+
+   Na końcu powinno być `Hash of data verified.`
 
 Po wgraniu wciśnij **RESET** (albo odłącz i podłącz USB). Sprawdzenie w konsoli Thonny:
 
@@ -242,7 +252,7 @@ albo `{"btn": "d0|d1", "press": "short|long"}`. Pliki `wifi.txt` i `current.txt`
 
 | Objaw | Co zrobić |
 |-------|-----------|
-| esptool nie widzi płytki, „Failed to connect” | Tryb bootloadera (BOOT + RESET), inny kabel (z danymi!) lub port USB. |
+| esptool nie widzi płytki, „Failed to connect” | Tryb bootloadera (BOOT + RESET), inny kabel (z danymi!) lub port USB, sprawdź numer `COM` w Menedżerze urządzeń. Zamknij Thonny — zajmuje port. |
 | `ImportError: no module named 'camera'` lub `'mlyny'` | Wgrany zły obraz — użyj `…XIAO_CAM-mlyny.bin` (rozdział 3). |
 | Po włączeniu nic się nie dzieje, ekran czarny | Przy `AUTORUN = False` trzeba uruchomić `import start; start.run()` (rozdział 4). |
 | Czarny ekran mimo uruchomienia | Sprawdź, czy wyświetlacz dobrze siedzi w płytce PCB. Test: `import tools.test_display` (paski kolorów). |
@@ -262,16 +272,17 @@ albo `{"btn": "d0|d1", "press": "short|long"}`. Pliki `wifi.txt` i `current.txt`
 
 Edytujesz `micropython/www/*.html|*.js`, potem:
 
-```bash
+```bat
 cd micropython
-python tools/pack_www.py      # tworzy *.gz
+python tools\pack_www.py
+:: tworzy pliki *.gz
 ```
 
 Potem w Thonny prześlij katalog `www` na płytkę (*Prześlij do /*).
 
 ### Przebudowa firmware
 
-Skrypty w `marker-detector/micropython_c/` są pisane pod kontener z ESP‑IDF, w którym
+Skrypty w `marker-detector/micropython_c/` to skrypty bash uruchamiane w kontenerze (Docker / WSL) z ESP‑IDF, w którym
 MicroPython jest w `/project`, katalog `marker-detector` w `/mlyny`, a sterownik kamery
 w `/esp32-camera` i `/camera-api`:
 
