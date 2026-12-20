@@ -10,6 +10,7 @@ i lista części [`instrukcja - lista.pdf`](../instrukcja%20-%20lista.pdf).
 
 Spis:
 
+0. [Pliki do pobrania](#0-pliki-do-pobrania)
 1. [Lista części](#1-lista-części)
 2. [Co jest potrzebne na komputerze](#2-co-jest-potrzebne-na-komputerze)
 3. [Wgranie firmware (MicroPython)](#3-wgranie-firmware-micropython)
@@ -19,6 +20,22 @@ Spis:
 7. [Panel WWW](#7-panel-www)
 8. [Rozwiązywanie problemów](#8-rozwiązywanie-problemów)
 9. [Dla programistów](#9-dla-programistów)
+
+---
+
+## 0. Pliki do pobrania
+
+Wszystko do warsztatów jest w folderze: **<https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q>**
+
+| Plik | Co to jest | Gdzie użyć |
+|------|------------|------------|
+| [`ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin) | firmware MicroPython z kamerą i modułem `mlyny` | rozdział 3 |
+| [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip) | esptool dla Windows (bez instalowania Pythona) — rozpakuj i używaj `esptool.exe` | rozdział 3, wariant A |
+| [`micropython.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=micropython.zip) | kod aplikacji w folderze `micropython/` | rozdział 4 |
+| [`v1.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=v1.zip) | kod aplikacji bez folderu nadrzędnego (pliki od razu w środku) | rozdział 4 |
+| [`arkusz z markerami.png`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=arkusz%20z%20markerami.png) | szablon do rysowania, 2 formularze na A4 | rozdział 6 |
+
+Thonny (wersja Portable) pobierasz ze strony <https://thonny.org>.
 
 ---
 
@@ -53,12 +70,10 @@ w `config.py` (rotacja 0/90/180/270, `DISPLAY_HFLIP` / `DISPLAY_VFLIP`).
 
 ## 2. Co jest potrzebne na komputerze
 
-- **Thonny** (na warsztatach wersja Portable) — edytor + konsola MicroPythona + menedżer plików.
-- Do wgrania firmware z linii komend (opcjonalnie): Python 3.10+ i
-
-  ```bash
-  pip install esptool
-  ```
+- **Thonny** (na warsztatach wersja Portable, <https://thonny.org>) — edytor + konsola MicroPythona + menedżer plików.
+- Do wgrania firmware z linii komend (opcjonalnie): esptool — na Windows gotowy `esptool.exe`
+  z [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip),
+  na innych systemach `pip install esptool`.
 
 Port szeregowy płytki: w Windows `COMx` (Menedżer urządzeń → Porty), w Linux
 `/dev/ttyACM0`, w macOS `/dev/cu.usbmodem…`. Poniżej zamień `PORT` na swój.
@@ -67,7 +82,7 @@ Port szeregowy płytki: w Windows `COMx` (Menedżer urządzeń → Porty), w Lin
 
 ## 3. Wgranie firmware (MicroPython)
 
-Gotowe obrazy są w `marker-detector/firmware/`:
+Firmware pobierz z [folderu z plikami](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q) albo weź z repo (`marker-detector/firmware/`):
 
 | Plik | Co zawiera | Adres |
 |------|------------|-------|
@@ -86,6 +101,7 @@ esptool --chip esp32s3 --port PORT --baud 460800 write-flash 0x0 \
     marker-detector/firmware/ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin
 ```
 
+Na Windows z pobranego zipa: `esptool.exe` zamiast `esptool`, port np. `COM5`.
 Starsze esptool (v4) używają `esptool.py` oraz `erase_flash` / `write_flash`.
 
 ### Wariant B: Thonny
@@ -106,6 +122,8 @@ import mlyny, camera; print("OK")
 ---
 
 ## 4. Wgranie kodu aplikacji
+
+Kod pobierz jako [`micropython.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=micropython.zip) (albo `v1.zip`) i rozpakuj, albo weź katalog `micropython/` z repo.
 
 Na **flash płytki** (root `/`) kopiujemy zawartość katalogu `micropython/` — **bez** podkatalogu `sd/`
 (ten idzie na kartę SD, rozdział 5).
@@ -187,7 +205,7 @@ zamyka go i wraca do animacji. Te same akcje są w panelu WWW (*Przyciski (symul
 
 1. Wydrukuj szablon (A4, skala 100%):
    - `marker-detector/assets/marker_a4_blank.png` — jeden formularz na kartce,
-   - `marker-detector/assets/marker_a4_blank2.png` — dwa formularze na kartce (można przeciąć na pół).
+   - `marker-detector/assets/marker_a4_blank2.png` (= [`arkusz z markerami.png`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=arkusz%20z%20markerami.png)) — dwa formularze na kartce (można przeciąć na pół).
 2. Narysuj swojego patronusa w **białym kwadracie**. Nie zamazuj czterech kwadratów w rogach ani
    trzech kresek nad ramką (wyznaczają orientację — kreski mają być u góry).
 3. Przytrzymaj **B2** ≥ 1 s. Na ekranie pojawia się podgląd z kamery i napis **SEEK**;
