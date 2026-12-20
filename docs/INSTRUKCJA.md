@@ -33,7 +33,7 @@ Słowniczek na start:
 
 ## 1. Co jest w zestawie
 
-W nawiasie nazwy „magiczne” z warsztatów (lista z obrazkami: [`instrukcja - lista.pdf`](../instrukcja%20-%20lista.pdf)).
+W nawiasie nazwy „magiczne” (lista z obrazkami: [`instrukcja - lista.pdf`](../instrukcja%20-%20lista.pdf)).
 
 | Część | Do czego służy |
 |-------|----------------|
@@ -69,7 +69,7 @@ Potem kliknij prawym przyciskiem na każdy plik `.zip` → **Wyodrębnij wszystk
 
 **Thonny** to prosty program do pisania kodu w Pythonie i rozmawiania z płytką.
 
-1. Wejdź na <https://thonny.org> i pobierz wersję dla Windows (na warsztatach używamy wersji **Portable** —
+1. Wejdź na <https://thonny.org> i pobierz wersję dla Windows (najprościej wersję **Portable** —
    nie trzeba jej instalować, wystarczy rozpakować i uruchomić `thonny.exe`).
 2. Uruchom Thonny. Jeśli zapyta o język — wybierz polski.
 
@@ -229,8 +229,7 @@ Jeśli Patronus nie zna Twojej sieci WiFi, tworzy **własną sieć**:
 
 Adres i nazwę sieci zobaczysz też na ekranie Patronusa — przytrzymaj **B1**.
 
-Na warsztatach możesz potem podłączyć Patronusa do sieci warsztatowej
-**`codeby.org.pl`** (hasło **`codebywifi`**) — w sekcji **WiFi** na stronie.
+Potem możesz podłączyć Patronusa do swojej domowej sieci WiFi — w sekcji **WiFi** na stronie.
 
 ### Co jest na stronie
 
@@ -254,15 +253,11 @@ Na warsztatach możesz potem podłączyć Patronusa do sieci warsztatowej
 | W konsoli błąd `no module named 'camera'` albo `'mlyny'` | Wgrany jest zły plik firmware — powtórz rozdział 4 z plikiem `…XIAO_CAM-mlyny.bin`. |
 | Po podłączeniu ekran jest czarny | Uruchom Patronusa z Thonny: `import start; start.run()`, albo ustaw autostart (rozdział 6). |
 | Ekran dalej czarny | Sprawdź, czy wyświetlacz dobrze siedzi w płytce PCB. |
-| Obraz w folii jest odwrócony | Zapytaj prowadzącego — da się to zmienić w `config.py`. |
+| Obraz w folii jest odwrócony | Da się to zmienić w `config.py` — opis w [`DLA-PROGRAMISTOW.md`](DLA-PROGRAMISTOW.md#orientacja-obrazu). |
 | Nie ma animacji / błąd karty SD | Karta musi być włożona **przed** włączeniem i sformatowana jako FAT32. |
 | Nie łączy się z WiFi | Patronus działa tylko z sieciami 2,4 GHz. Połącz się z jego własną siecią `mlyny-cam-…` i ustaw WiFi na stronie. |
 | Przyciski nie reagują | Sprawdź, czy przyciski dotykowe dobrze siedzą w płytce PCB. Spróbuj przycisków na stronie. |
 | Skanowanie nie wykrywa kartki | Więcej światła, cała kartka w kadrze, bez odblasków, wydruk w skali 100%, kreski u góry. |
-| Patronus sam się restartuje | To zabezpieczenie przed zawieszeniem — po restarcie powinien działać dalej. Jeśli dzieje się to ciągle, zapytaj prowadzącego. |
-
-Pomoc: <https://codeby.org.pl/pomoc.html>
-
----
+| Patronus sam się restartuje | To zabezpieczenie przed zawieszeniem — po restarcie powinien działać dalej. Jeśli dzieje się to ciągle, wgraj kod jeszcze raz (rozdział 5). |
 
 Szczegóły techniczne (budowanie firmware, struktura kodu, API) są w [`DLA-PROGRAMISTOW.md`](DLA-PROGRAMISTOW.md).

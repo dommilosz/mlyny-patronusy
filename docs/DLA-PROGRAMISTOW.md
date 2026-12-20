@@ -1,6 +1,6 @@
 # Patronus (Młyny) — dokumentacja techniczna
 
-Dla prowadzących i osób, które chcą zmieniać kod lub firmware. Instrukcja dla uczestników: [INSTRUKCJA.md](INSTRUKCJA.md).
+Dla osób, które chcą zmieniać kod lub firmware. Instrukcja krok po kroku: [INSTRUKCJA.md](INSTRUKCJA.md).
 
 Sprzęt: Seeed XIAO ESP32S3 Sense (OV2640 + microSD na SDMMC), wyświetlacz ST7789 240×320 na SPI,
 2 moduły dotykowe TTP223 (stan wysoki przy dotknięciu, `BTN_ACTIVE_LOW = False`). Wszystko łączy płytka PCB.
