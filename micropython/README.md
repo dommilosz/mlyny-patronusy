@@ -1,5 +1,7 @@
 # mlyny — firmware MicroPython (ESP32-S3 Sense)
 
+Pełna instrukcja (wgranie firmware, kodu, obsługa): [../docs/INSTRUKCJA.md](../docs/INSTRUKCJA.md)
+
 ## Struktura
 
 ```
