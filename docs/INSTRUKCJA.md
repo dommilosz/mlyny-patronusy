@@ -9,9 +9,6 @@ Obraz odbija się w folii i wygląda, jakby unosił się w powietrzu.
 Patronusem steruje mały komputerek **XIAO ESP32S3** z kamerą (tzw. mikrokontroler).
 Patronus pokazuje animacje (GIF-y), a kamerą potrafi „przenieść” do środka Twój rysunek z kartki.
 
-> Obrazki ekranu w tej instrukcji to **symulacje** odtworzone z kodu — pokazują, co zobaczysz
-> w folii Patronusa. Na żywo kolory i ostrość mogą się trochę różnić.
-
 Spis treści:
 
 1. [Co jest w zestawie](#1-co-jest-w-zestawie)
