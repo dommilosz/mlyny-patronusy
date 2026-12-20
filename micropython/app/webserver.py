@@ -287,12 +287,15 @@ def _handle_status(server, request):
     _json(server, data)
 
 
+def _take_body_prefix(server):
+    """Bajty body, które przyszły razem z nagłówkami (zostały w serwerze)."""
+    pre = getattr(server, "_body_prefix", b"") or b""
+    server._body_prefix = b""
+    return pre
+
+
 def _read_body(server, request, max_len=2048):
-    """Odbierz body POST (nagłówki już w request; reszta z socketa)."""
-    parts = request.split("\r\n\r\n", 1)
-    body = parts[1] if len(parts) > 1 else ""
-    if isinstance(body, bytes):
-        body = body.decode()
+    """Odbierz body POST: początek z bufora nagłówków + reszta z socketa."""
     cl = _header(request, "Content-Length")
     need = 0
     if cl:
@@ -302,11 +305,12 @@ def _read_body(server, request, max_len=2048):
             need = 0
     if need > max_len:
         raise ValueError("body too large")
-    have = len(body.encode()) if body else 0
-    # przybliżenie: body w request jako str (utf-8)
-    if need and have < need:
-        left = need - have
-        chunks = [body.encode() if body else b""]
+    data = _take_body_prefix(server)
+    if need and len(data) > need:
+        data = data[:need]
+    if need and len(data) < need:
+        left = need - len(data)
+        chunks = [data]
         conn = server._connect
         while left > 0:
             chunk = conn.recv(min(_CHUNK, left))
@@ -314,8 +318,8 @@ def _read_body(server, request, max_len=2048):
                 break
             chunks.append(chunk)
             left -= len(chunk)
-        body = b"".join(chunks).decode()
-    return body
+        data = b"".join(chunks)
+    return data.decode() if data else ""
 
 
 def _parse_wifi_body(server, request):
@@ -594,9 +598,16 @@ def _handle_upload(server, request):
         pass
     conn = server._connect
     left = length
+    # początek pliku mógł przyjść w tym samym pakiecie co nagłówki
+    pre = _take_body_prefix(server)
+    if len(pre) > left:
+        pre = pre[:left]
     io_lock.acquire()
     try:
         with open(path, "wb") as f:
+            if pre:
+                f.write(pre)
+                left -= len(pre)
             while left > 0:
                 chunk = conn.recv(min(_CHUNK, left))
                 if not chunk:
@@ -699,10 +710,15 @@ def _patch_find_route():
     MicroPyServer.find_route = find_route
 
 
-def loop():
+def loop(ip=None):
+    """ip — adres z wątku WiFi (start._wifi_worker). Bez niego: STA/AP, który już
+    działa; łączymy od nowa tylko gdy żaden nie jest aktywny (inaczej w trybie AP
+    było drugie 10 s próby STA + restart AP, a GIF stał)."""
     global _server, _ip
     sd.init()
-    _ip = _as_ip(wifi.sta_ip() or wifi.connect(prefer_sta=True))
+    if not ip:
+        ip = wifi.sta_ip() or wifi.ap_ip() or wifi.connect(prefer_sta=True)
+    _ip = _as_ip(ip)
     status.set("HTTP %s" % (_ip or "?"), "1")
 
     try:

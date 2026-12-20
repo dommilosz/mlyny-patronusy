@@ -105,7 +105,7 @@ def _wifi_worker():
     try:
         from app.webserver import loop as server_loop
 
-        _thread.start_new_thread(server_loop, ())
+        _thread.start_new_thread(server_loop, (ip,))
         boot.mark("webserver.started")
         _log("thread webserver", ip)
         if boot.busy():
