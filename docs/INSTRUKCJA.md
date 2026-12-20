@@ -30,7 +30,7 @@ Wszystko do warsztatów jest w folderze: **<https://nc.atos-iks.de/index.php/s/G
 | Plik | Co to jest | Gdzie użyć |
 |------|------------|------------|
 | [`ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin) | firmware MicroPython z kamerą i modułem `mlyny` | rozdział 3 |
-| [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip) | esptool dla Windows (bez instalowania Pythona) — rozpakuj i używaj `esptool.exe` | rozdział 3, wariant A |
+| [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip) | esptool dla Windows (bez instalowania Pythona) — rozpakuj i używaj `esptool.exe` | rozdział 3 |
 | [`micropython.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=micropython.zip) | kod aplikacji w folderze `micropython/` | rozdział 4 |
 | [`v1.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=v1.zip) | kod aplikacji bez folderu nadrzędnego (pliki od razu w środku) | rozdział 4 |
 | [`arkusz z markerami.png`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=arkusz%20z%20markerami.png) | szablon do rysowania, 2 formularze na A4 | rozdział 6 |
@@ -71,7 +71,7 @@ w `config.py` (rotacja 0/90/180/270, `DISPLAY_HFLIP` / `DISPLAY_VFLIP`).
 ## 2. Co jest potrzebne na komputerze
 
 - **Thonny** (na warsztatach wersja Portable, <https://thonny.org>) — edytor + konsola MicroPythona + menedżer plików.
-- Do wgrania firmware z linii komend (opcjonalnie): esptool — na Windows gotowy `esptool.exe`
+- Do wgrania firmware: esptool — na Windows gotowy `esptool.exe`
   z [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip),
   na innych systemach `pip install esptool`.
 
@@ -93,7 +93,7 @@ Firmware pobierz z [folderu z plikami](https://nc.atos-iks.de/index.php/s/Gd4sx3
 **Tryb bootloadera:** przytrzymaj przycisk **BOOT** (B) na XIAO, podłącz USB, puść BOOT.
 (Jeśli płytka już jest podłączona: trzymaj BOOT, wciśnij i puść RESET (R), puść BOOT.)
 
-### Wariant A: esptool (pewny)
+Firmware wgrywamy przez **esptool**:
 
 ```bash
 esptool --chip esp32s3 --port PORT erase-flash
@@ -103,13 +103,6 @@ esptool --chip esp32s3 --port PORT --baud 460800 write-flash 0x0 \
 
 Na Windows z pobranego zipa: `esptool.exe` zamiast `esptool`, port np. `COM5`.
 Starsze esptool (v4) używają `esptool.py` oraz `erase_flash` / `write_flash`.
-
-### Wariant B: Thonny
-
-1. Narzędzia → Opcje → Interpreter → *MicroPython (ESP32)* → *Zainstaluj lub zaktualizuj MicroPython (esptool)*.
-2. Wybierz port, w menu ☰ obok przycisku instalacji wybierz *Select local MicroPython image…*
-   i wskaż `ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin`. Zaznacz *Erase all flash*.
-3. *Install*. Jeśli Thonny pyta o adres albo coś nie działa — użyj wariantu A.
 
 Po wgraniu wciśnij **RESET** (albo odłącz i podłącz USB). Sprawdzenie w konsoli Thonny:
 
@@ -249,7 +242,7 @@ albo `{"btn": "d0|d1", "press": "short|long"}`. Pliki `wifi.txt` i `current.txt`
 
 | Objaw | Co zrobić |
 |-------|-----------|
-| esptool/Thonny nie widzi płytki, „Failed to connect” | Tryb bootloadera (BOOT + RESET), inny kabel (z danymi!) lub port USB. |
+| esptool nie widzi płytki, „Failed to connect” | Tryb bootloadera (BOOT + RESET), inny kabel (z danymi!) lub port USB. |
 | `ImportError: no module named 'camera'` lub `'mlyny'` | Wgrany zły obraz — użyj `…XIAO_CAM-mlyny.bin` (rozdział 3). |
 | Po włączeniu nic się nie dzieje, ekran czarny | Przy `AUTORUN = False` trzeba uruchomić `import start; start.run()` (rozdział 4). |
 | Czarny ekran mimo uruchomienia | Sprawdź, czy wyświetlacz dobrze siedzi w płytce PCB. Test: `import tools.test_display` (paski kolorów). |
