@@ -58,7 +58,6 @@ Wszystko jest w jednym folderze: **<https://nc.atos-iks.de/index.php/s/Gd4sx3geR
 | [`ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin) | firmware (MicroPython dla Patronusa) |
 | [`esptool-v5.6.0-windows-amd64.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=esptool-v5.6.0-windows-amd64.zip) | program do wgrania firmware |
 | [`micropython.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=micropython.zip) | kod Patronusa |
-| [`v1.zip`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=v1.zip) | ten sam kod spakowany bez folderu w środku — wystarczy jeden z dwóch zipów |
 | [`arkusz z markerami.png`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=arkusz%20z%20markerami.png) | formularz do rysowania (2 na kartce A4) |
 
 Załóż na pulpicie folder, np. **`Patronus`**, i zapisz w nim wszystkie pliki.
