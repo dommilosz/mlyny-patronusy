@@ -57,7 +57,7 @@ w `config.py` (rotacja 0/90/180/270, `DISPLAY_HFLIP` / `DISPLAY_VFLIP`).
 - Do wgrania firmware z linii komend (opcjonalnie): Python 3.10+ i
 
   ```bash
-  pip install esptool mpremote
+  pip install esptool
   ```
 
 Port szeregowy płytki: w Windows `COMx` (Menedżer urządzeń → Porty), w Linux
@@ -95,8 +95,7 @@ Starsze esptool (v4) używają `esptool.py` oraz `erase_flash` / `write_flash`.
    i wskaż `ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin`. Zaznacz *Erase all flash*.
 3. *Install*. Jeśli Thonny pyta o adres albo coś nie działa — użyj wariantu A.
 
-Po wgraniu wciśnij **RESET** (albo odłącz i podłącz USB). Sprawdzenie w konsoli Thonny
-(albo `mpremote connect PORT exec "…"`):
+Po wgraniu wciśnij **RESET** (albo odłącz i podłącz USB). Sprawdzenie w konsoli Thonny:
 
 ```python
 import mlyny, camera; print("OK")
@@ -111,7 +110,7 @@ import mlyny, camera; print("OK")
 Na **flash płytki** (root `/`) kopiujemy zawartość katalogu `micropython/` — **bez** podkatalogu `sd/`
 (ten idzie na kartę SD, rozdział 5).
 
-### Thonny (jak na warsztatach)
+Kod wgrywamy przez **Thonny**:
 
 1. Narzędzia → Opcje → Interpreter: *MicroPython (ESP32)*, wybierz port. W konsoli pojawia się `>>>`.
 2. Widok → Pliki. Po lewej otwórz katalog `micropython/`, zaznacz `config.py`, `main.py`, `start.py`,
@@ -122,22 +121,14 @@ Na **flash płytki** (root `/`) kopiujemy zawartość katalogu `micropython/` �
    import start; start.run()
    ```
 
-### mpremote (alternatywa)
-
-```bash
-cd micropython
-mpremote connect PORT cp config.py main.py start.py : + cp -r app hw lib util www tools :
-mpremote connect PORT reset
-```
-
-Sprawdzenie: `mpremote connect PORT ls :` — powinny być `main.py`, `config.py`, `start.py`,
-`app`, `hw`, `lib`, `util`, `www`, `tools`.
+W panelu plików Thonny (dolna część, *MicroPython device*) powinny być widoczne: `main.py`, `config.py`,
+`start.py`, `app`, `hw`, `lib`, `util`, `www`, `tools`.
 
 ### Autostart (`AUTORUN`)
 
 W repo jest teraz `AUTORUN = False` w `config.py`: po włączeniu zasilania aplikacja **nie startuje sama**,
 trzeba ją odpalić z Thonny (`import start; start.run()`). Tak jest wygodniej przy programowaniu,
-bo WiFi na ESP32‑S3 potrafi zrywać połączenie USB z Thonny/mpremote.
+bo WiFi na ESP32‑S3 potrafi zrywać połączenie USB z Thonny.
 
 Gdy Patronus ma działać samodzielnie (np. zasilany z ładowarki), ustaw w `config.py`
 na płytce `AUTORUN = True` i wciśnij RESET. Żeby potem znowu wgrywać pliki, przywróć `False`
@@ -263,8 +254,9 @@ Edytujesz `micropython/www/*.html|*.js`, potem:
 ```bash
 cd micropython
 python tools/pack_www.py      # tworzy *.gz
-mpremote connect PORT cp -r www :
 ```
+
+Potem w Thonny prześlij katalog `www` na płytkę (*Prześlij do /*).
 
 ### Przebudowa firmware
 
