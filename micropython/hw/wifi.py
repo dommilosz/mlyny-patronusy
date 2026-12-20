@@ -52,6 +52,17 @@ def sta_ip():
     return None
 
 
+def ap_ip():
+    """IP AP jeśli Access Point już działa, inaczej None."""
+    try:
+        ap = _ap()
+        if ap.active():
+            return _ip_of(ap)
+    except Exception:
+        pass
+    return None
+
+
 def connect_sta(timeout_s=None, progress=None):
     """Łączy do routera wg /sd/wifi.txt. Zwraca IP albo None.
 
@@ -73,6 +84,10 @@ def connect_sta(timeout_s=None, progress=None):
 
         ssid, pwd = _read_sta_credentials()
         ssid_s = _decode(ssid)
+        if not ssid_s:
+            # pusty /sd/wifi.txt — nie ma do czego się łączyć, od razu AP
+            print("WiFi STA: brak SSID w wifi.txt")
+            return None
         status.set("WIFI CONN")
         print("WiFi STA connecting → %s" % (ssid_s or "(empty)"))
         if progress:
@@ -84,7 +99,7 @@ def connect_sta(timeout_s=None, progress=None):
         wlan = _sta()
         wlan.active(True)
         if not wlan.isconnected():
-            status.set("WIFI CONN %s" % ssid)
+            status.set("WIFI CONN %s" % ssid_s)
             try:
                 wlan.connect(ssid, pwd)
             except OSError:
@@ -113,7 +128,7 @@ def connect_sta(timeout_s=None, progress=None):
                     pass
             ip = _ip_of(wlan)
             print("WiFi STA connected: %s  ip=%s" % (ssid_s, ip))
-            status.set("WIFI SUCC %s %s" % (ssid, ip), "1")
+            status.set("WIFI SUCC %s %s" % (ssid_s, ip), "1")
             return ip
 
         print("WiFi STA failed: %s" % (ssid_s or "(empty)"))

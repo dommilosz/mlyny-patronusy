@@ -39,6 +39,7 @@ class MicroPyServer(object):
         self._port = port
         self._routes = []
         self._connect = None
+        self._body_prefix = b""
         self._on_request_handler = None
         self._on_not_found_handler = None
         self._on_error_handler = None
@@ -142,8 +143,18 @@ class MicroPyServer(object):
             buf += chunk
             if len(buf) > 8192:
                 break
+        # Nagłówki kończą się na \r\n\r\n — wszystko dalej to już początek body
+        # (np. binarnego uploadu). Odłóż to do self._body_prefix, żeby handler
+        # dopisał te bajty, i dekoduj jako tekst tylko nagłówki.
+        end = buf.find(b"\r\n\r\n")
+        if end >= 0:
+            head = buf[: end + 4]
+            self._body_prefix = buf[end + 4 :]
+        else:
+            head = buf
+            self._body_prefix = b""
         try:
-            return str(buf, "utf8")
+            return str(head, "utf8")
         except Exception:
             return ""
 
