@@ -51,7 +51,11 @@ def init():
         dc=machine.Pin(config.PIN_DC, machine.Pin.OUT),
     )
     t1 = time.ticks_ms()
-    _display.init()
+    _display.init(
+        rotation=getattr(config, "DISPLAY_ROTATION", 0),
+        hflip=getattr(config, "DISPLAY_HFLIP", False),
+        vflip=getattr(config, "DISPLAY_VFLIP", False),
+    )
     t2 = time.ticks_ms()
     _display.fill(st7789.BLACK)
     clear_letterbox(_display)
@@ -67,7 +71,19 @@ def init():
             )
         )
     if config.VERBOSE:
-        print("display ok", spi)
+        print(
+            "display ok",
+            config.DISPLAY_W,
+            "x",
+            config.DISPLAY_H,
+            "rot",
+            getattr(config, "DISPLAY_ROTATION", 0),
+            "hflip",
+            getattr(config, "DISPLAY_HFLIP", False),
+            "vflip",
+            getattr(config, "DISPLAY_VFLIP", False),
+            spi,
+        )
     return _display
 
 

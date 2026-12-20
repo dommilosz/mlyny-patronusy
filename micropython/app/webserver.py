@@ -8,6 +8,7 @@ API:
   POST /wifi          JSON {ssid, password, reconnect?}
   GET  /cam/frame.bmp  klatka grayscale jako BMP
   GET  /cam/markers    JSON finders + content quad
+  POST /buttons        JSON {action:prev|next|wifi|seek} albo {btn:d0|d1, press:short|long}
   POST /upload?name=&play=1
 """
 
@@ -345,6 +346,35 @@ def _xy_list(pts):
             except Exception:
                 pass
     return out
+
+
+def _handle_buttons_post(server, request):
+    """Symulacja B1/B2 z przeglądarki (short/long)."""
+    try:
+        raw = _read_body(server, request).strip()
+        data = json.loads(raw) if raw.startswith("{") else dict(_params(request))
+    except Exception as e:
+        return _err(server, e, 400)
+    try:
+        from app import buttons
+
+        action = data.get("action")
+        btn = data.get("btn")
+        press = data.get("press")
+        buttons.simulate(action=action, btn=btn, press=press)
+        _json(
+            server,
+            {
+                "ok": True,
+                "action": action,
+                "btn": btn,
+                "press": press or ("long" if action in ("wifi", "seek", "marker", "detect") else "short"),
+            },
+        )
+    except ValueError as e:
+        _err(server, e, 400)
+    except Exception as e:
+        _err(server, e, 500)
 
 
 def _handle_wifi_get(server, request):
@@ -704,6 +734,7 @@ def loop():
     _server.add_route("/wifi/scan", _wrap(_handle_wifi_scan, pause_gif=True))
     _server.add_route("/cam/frame.bmp", _wrap(_handle_cam_frame, pause_gif=True))
     _server.add_route("/cam/markers", _wrap(_handle_cam_markers, pause_gif=True))
+    _server.add_route("/buttons", _wrap(_handle_buttons_post, pause_gif=True), method="POST")
 
     for name in _STATIC_JS:
         _server.add_route("/" + name, _wrap(_handle_static, pause_gif=True))

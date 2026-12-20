@@ -295,13 +295,30 @@ class ST77xx:
             x0 += 1
 
 
+# MADCTL rotation index for CCW degrees (BGR applied separately).
+# 90 = w lewo, 270 = w prawo.
+_ROTATION_CCW = {
+    0: 0,    # —
+    90: 6,   # MV|MY
+    180: 3,  # MX|MY
+    270: 5,  # MV|MX
+}
+
+
 class ST7789(ST77xx):
-    def init(self, *, color_mode=ColorMode_65K | ColorMode_16bit):
+    def init(
+        self,
+        *,
+        color_mode=ColorMode_65K | ColorMode_16bit,
+        rotation=0,
+        hflip=False,
+        vflip=False,
+    ):
         super().init()
         self._set_color_mode(color_mode)
         delay_ms(50)
         # BGR + INVON=False: na tym panelu INVON robił czarny→biały (paski „białe”)
-        self._set_mem_access_mode(4, True, True, True)
+        self.set_rotation(rotation, hflip=hflip, vflip=vflip, is_bgr=True)
         self.inversion_mode(False)
         delay_ms(10)
         self.write(ST77XX_NORON)
@@ -309,3 +326,24 @@ class ST7789(ST77xx):
         self.fill(BLACK)
         self.write(ST77XX_DISPON)
         delay_ms(50)  # było 500 — nie blokuj loadera
+
+    def set_rotation(self, rotation=0, hflip=False, vflip=False, is_bgr=True):
+        """Ustaw MADCTL: rotation CCW 0/90/180/270 + opcjonalne MX/MY."""
+        rot_idx = _ROTATION_CCW.get(int(rotation) % 360, 0)
+        value = {
+            0: 0,
+            1: ST7789_MADCTL_MX,
+            2: ST7789_MADCTL_MY,
+            3: ST7789_MADCTL_MX | ST7789_MADCTL_MY,
+            4: ST7789_MADCTL_MV,
+            5: ST7789_MADCTL_MV | ST7789_MADCTL_MX,
+            6: ST7789_MADCTL_MV | ST7789_MADCTL_MY,
+            7: ST7789_MADCTL_MV | ST7789_MADCTL_MX | ST7789_MADCTL_MY,
+        }[rot_idx & 7]
+        if hflip:
+            value ^= ST7789_MADCTL_MX
+        if vflip:
+            value ^= ST7789_MADCTL_MY
+        if is_bgr:
+            value |= ST7789_MADCTL_BGR
+        self.write(ST7789_MADCTL, bytes([value]))

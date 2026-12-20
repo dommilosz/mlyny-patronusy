@@ -64,15 +64,20 @@ def connect_sta(timeout_s=None, progress=None):
     try:
         existing = sta_ip()
         if existing:
+            try:
+                name = _decode(_sta().config("ssid"))
+            except Exception:
+                name = _decode(_read_sta_credentials()[0]) or "?"
+            print("WiFi STA connected: %s  ip=%s" % (name, existing))
             return existing
 
         ssid, pwd = _read_sta_credentials()
+        ssid_s = _decode(ssid)
         status.set("WIFI CONN")
-        if config.VERBOSE:
-            print("wifi sta →", ssid)
+        print("WiFi STA connecting → %s" % (ssid_s or "(empty)"))
         if progress:
             try:
-                progress("STA %s" % _decode(ssid)[:16])
+                progress("STA %s" % ssid_s[:16])
             except Exception:
                 pass
 
@@ -107,13 +112,11 @@ def connect_sta(timeout_s=None, progress=None):
                 except Exception:
                     pass
             ip = _ip_of(wlan)
-            if config.VERBOSE:
-                print("wifi sta ok", ip)
+            print("WiFi STA connected: %s  ip=%s" % (ssid_s, ip))
             status.set("WIFI SUCC %s %s" % (ssid, ip), "1")
             return ip
 
-        if config.VERBOSE:
-            print("wifi sta err")
+        print("WiFi STA failed: %s" % (ssid_s or "(empty)"))
         status.set("WIFI CONN ERR")
         return None
     finally:
@@ -155,8 +158,10 @@ def start_ap(ssid=None, password=None):
     ip = ap.ifconfig()[0]
     if isinstance(ip, bytes):
         ip = ip.decode()
-    if config.VERBOSE:
-        print("wifi ap ok SSID=%s http://%s/" % (ssid, ip))
+    print(
+        "WiFi AP: SSID=%s  PASS=%s  http://%s/"
+        % (_decode(ssid), _decode(password), ip)
+    )
     return ip
 
 

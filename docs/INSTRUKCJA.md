@@ -1,38 +1,48 @@
-# Młyny — instrukcja: firmware, wgranie kodu, obsługa
+# Patronus (Młyny) — instrukcja: części, firmware, wgranie kodu, obsługa
 
-Urządzenie: **Seeed XIAO ESP32S3 Sense** (kamera OV2640 + slot microSD) z wyświetlaczem
-**ST7789 240×320** i dwoma przyciskami. Oprogramowanie to MicroPython z własnym modułem C
-(`mlyny` — wykrywanie znacznika) i sterownikiem kamery.
+Patronus to „hologram” w obudowie z druku 3D: obraz z wyświetlacza odbija się w folii
+rozdzielającej wiązkę i unosi się w komorze projekcyjnej. Sterownik to **Seeed XIAO ESP32S3 Sense**
+(kamera OV2640 + slot microSD) z MicroPythonem, własnym modułem C `mlyny` (wykrywanie znacznika)
+i sterownikiem kamery. Patronus wyświetla animacje GIF i potrafi zeskanować kamerą rysunek z kartki.
+
+Materiały warsztatowe w repo: prezentacja [`Zbuduj patronusa.pptx`](../Zbuduj%20patronusa.pptx)
+i lista części [`instrukcja - lista.pdf`](../instrukcja%20-%20lista.pdf).
 
 Spis:
 
-1. [Co jest potrzebne](#1-co-jest-potrzebne)
-2. [Wgranie firmware (MicroPython)](#2-wgranie-firmware-micropython)
-3. [Wgranie kodu aplikacji](#3-wgranie-kodu-aplikacji)
-4. [Karta SD i WiFi](#4-karta-sd-i-wifi)
-5. [Obsługa urządzenia](#5-obsługa-urządzenia)
-6. [Panel WWW](#6-panel-www)
-7. [Rozwiązywanie problemów](#7-rozwiązywanie-problemów)
-8. [Dla programistów: przebudowa firmware i WWW](#8-dla-programistów)
+1. [Lista części](#1-lista-części)
+2. [Co jest potrzebne na komputerze](#2-co-jest-potrzebne-na-komputerze)
+3. [Wgranie firmware (MicroPython)](#3-wgranie-firmware-micropython)
+4. [Wgranie kodu aplikacji](#4-wgranie-kodu-aplikacji)
+5. [Karta SD i WiFi](#5-karta-sd-i-wifi)
+6. [Obsługa urządzenia](#6-obsługa-urządzenia)
+7. [Panel WWW](#7-panel-www)
+8. [Rozwiązywanie problemów](#8-rozwiązywanie-problemów)
+9. [Dla programistów](#9-dla-programistów)
 
 ---
 
-## 1. Co jest potrzebne
+## 1. Lista części
 
-- Kabel USB‑C **z transmisją danych** (nie tylko ładujący).
-- Python 3.10+ na komputerze i dwa narzędzia:
+Według `instrukcja - lista.pdf` (w nawiasie nazwy „magiczne” z warsztatów):
 
-  ```bash
-  pip install esptool mpremote
-  ```
+| Część | Do czego służy |
+|-------|----------------|
+| Kod (*Magiczne DNA Patronusa*) | MicroPython + aplikacja z tego repo |
+| XIAO ESP32S3 + kamera (*Kontroler magii*) | sterownik, kamera do skanowania rysunków |
+| Komora projekcyjna | obudowa (druk 3D), w której widać obraz |
+| Górna osłona projekcyjna | pokrywa komory (druk 3D) |
+| Wyświetlacz IPS TFT 240×320, ST7789 (*Projektor obrazu magicznego*) | źródło obrazu |
+| Stabilizator projektora obrazu | uchwyt wyświetlacza (druk 3D) |
+| Folia rozdzielająca wiązkę (*Powłoka projekcyjna*) | półprzezroczyste lustro tworzące „hologram” |
+| 2 × dotykowy przycisk pojemnościowy (*Elementy magii dotykowej*) | przyciski B1 i B2 (moduły TTP223) |
+| Płytka PCB (*Łączący układ międzymagiczny*) | łączy XIAO, wyświetlacz i przyciski |
+| Stabilizator kontrolera magii | uchwyt na XIAO (druk 3D) |
+| Kabel USB‑C (*Connexio Signalus*) | zasilanie i programowanie — **musi przesyłać dane** |
+| Formularz transportu (*Transmitto*) | wydrukowany szablon do rysowania (znacznik) |
+| Karta microSD + adapter (*Pergamin Cyfrowy*) | animacje, rysunki, konfiguracja WiFi |
 
-- Karta microSD sformatowana jako **FAT32**.
-- Opcjonalnie Thonny (zamiast `mpremote`).
-
-Port szeregowy płytki: w Windows `COMx` (Menedżer urządzeń → Porty), w Linux
-`/dev/ttyACM0`, w macOS `/dev/cu.usbmodem…`. Poniżej zamień `PORT` na swój.
-
-### Podłączenie (z `micropython/config.py`)
+### Połączenia (z `micropython/config.py`)
 
 | Element            | GPIO | Pin XIAO |
 |--------------------|------|----------|
@@ -40,105 +50,129 @@ Port szeregowy płytki: w Windows `COMx` (Menedżer urządzeń → Porty), w Lin
 | Wyświetlacz MOSI   | 5    | D4       |
 | Wyświetlacz RESET  | 6    | D5       |
 | Wyświetlacz DC     | 43   | D6       |
-| Przycisk B1 (D0)   | 1    | D0       |
-| Przycisk B2 (D1)   | 2    | D1       |
+| Przycisk B1        | 1    | D0       |
+| Przycisk B2        | 2    | D1       |
 | Karta SD           | 7/8/9 (SDMMC, wbudowane w płytkę Sense) | — |
 
-Przyciski zwierają pin do **3V3** (`BTN_ACTIVE_LOW = False`, wewnętrzny pull‑down).
+Przyciski dotykowe dają stan wysoki (3V3) przy dotknięciu (`BTN_ACTIVE_LOW = False`).
+
+Obraz jest obracany i odbijany w poziomie, żeby po odbiciu w folii był prosty:
+`DISPLAY_ROTATION = 270`, `DISPLAY_HFLIP = True` (ekran pracuje w poziomie, 320×240).
+Jeśli w Twojej obudowie obraz jest do góry nogami albo lustrzany, zmień te dwie wartości
+w `config.py` (rotacja 0/90/180/270, `DISPLAY_HFLIP` / `DISPLAY_VFLIP`).
 
 ---
 
-## 2. Wgranie firmware (MicroPython)
+## 2. Co jest potrzebne na komputerze
+
+- **Thonny** (na warsztatach wersja Portable) — edytor + konsola MicroPythona + menedżer plików.
+- Do wgrania firmware z linii komend (opcjonalnie): Python 3.10+ i
+
+  ```bash
+  pip install esptool mpremote
+  ```
+
+Port szeregowy płytki: w Windows `COMx` (Menedżer urządzeń → Porty), w Linux
+`/dev/ttyACM0`, w macOS `/dev/cu.usbmodem…`. Poniżej zamień `PORT` na swój.
+
+---
+
+## 3. Wgranie firmware (MicroPython)
 
 Gotowe obrazy są w `marker-detector/firmware/`:
 
 | Plik | Co zawiera | Adres |
 |------|------------|-------|
 | **`ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin`** | MicroPython + PSRAM OCT + kamera XIAO + moduł `mlyny` — **ten wgrywamy** | `0x0` |
-| `ESP32_GENERIC_S3-SPIRAM_OCT-mlyny.bin` | jak wyżej, ale **bez kamery** (kod aplikacji nie zadziała: brak `camera`) | `0x0` |
-| `micropython.bin` | sama aplikacja bez bootloadera i tablicy partycji — tylko do podmiany na już wgranym systemie | `0x10000` |
+| `ESP32_GENERIC_S3-SPIRAM_OCT-mlyny.bin` | jak wyżej, ale **bez kamery** (aplikacja nie zadziała: brak `camera`) | `0x0` |
+| `micropython.bin` | sama aplikacja, bez bootloadera i tablicy partycji — tylko do podmiany na już wgranym systemie | `0x10000` |
 
-Kroki:
+**Tryb bootloadera:** przytrzymaj przycisk **BOOT** (B) na XIAO, podłącz USB, puść BOOT.
+(Jeśli płytka już jest podłączona: trzymaj BOOT, wciśnij i puść RESET (R), puść BOOT.)
 
-1. **Tryb bootloadera:** przytrzymaj przycisk **BOOT** (B) na XIAO, podłącz USB, puść BOOT.
-   (Jeśli płytka już jest podłączona: trzymaj BOOT, wciśnij i puść RESET (R), puść BOOT.)
-2. Wyczyść flash (usuwa też stary kod i pliki z pamięci płytki):
+### Wariant A: esptool (pewny)
 
-   ```bash
-   esptool --chip esp32s3 --port PORT erase-flash
-   ```
+```bash
+esptool --chip esp32s3 --port PORT erase-flash
+esptool --chip esp32s3 --port PORT --baud 460800 write-flash 0x0 \
+    marker-detector/firmware/ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin
+```
 
-3. Wgraj obraz:
+Starsze esptool (v4) używają `esptool.py` oraz `erase_flash` / `write_flash`.
 
-   ```bash
-   esptool --chip esp32s3 --port PORT --baud 460800 write-flash 0x0 \
-       marker-detector/firmware/ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin
-   ```
+### Wariant B: Thonny
 
-   Starsze esptool (v4) używają `erase_flash` / `write_flash` i polecenia `esptool.py`.
-4. Wciśnij **RESET** (albo odłącz i podłącz USB). Płytka powinna pojawić się jako nowy port szeregowy.
-5. Sprawdzenie:
+1. Narzędzia → Opcje → Interpreter → *MicroPython (ESP32)* → *Zainstaluj lub zaktualizuj MicroPython (esptool)*.
+2. Wybierz port, w menu ☰ obok przycisku instalacji wybierz *Select local MicroPython image…*
+   i wskaż `ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin`. Zaznacz *Erase all flash*.
+3. *Install*. Jeśli Thonny pyta o adres albo coś nie działa — użyj wariantu A.
 
-   ```bash
-   mpremote connect PORT exec "import mlyny, camera; print('OK')"
-   ```
+Po wgraniu wciśnij **RESET** (albo odłącz i podłącz USB). Sprawdzenie w konsoli Thonny
+(albo `mpremote connect PORT exec "…"`):
 
-   `OK` = firmware z kamerą i modułem `mlyny` działa.
+```python
+import mlyny, camera; print("OK")
+```
+
+`OK` = firmware z kamerą i modułem `mlyny` działa.
 
 ---
 
-## 3. Wgranie kodu aplikacji
+## 4. Wgranie kodu aplikacji
 
-Na **flash płytki** (root, `/`) kopiujemy zawartość katalogu `micropython/` — **bez** podkatalogu `sd/`
-(on idzie na kartę SD, patrz rozdział 4).
+Na **flash płytki** (root `/`) kopiujemy zawartość katalogu `micropython/` — **bez** podkatalogu `sd/`
+(ten idzie na kartę SD, rozdział 5).
 
-Z katalogu `micropython/`:
+### Thonny (jak na warsztatach)
+
+1. Narzędzia → Opcje → Interpreter: *MicroPython (ESP32)*, wybierz port. W konsoli pojawia się `>>>`.
+2. Widok → Pliki. Po lewej otwórz katalog `micropython/`, zaznacz `config.py`, `main.py`, `start.py`,
+   `app`, `hw`, `lib`, `util`, `www`, `tools` → prawy przycisk → *Prześlij do /*.
+3. Uruchom aplikację w konsoli:
+
+   ```python
+   import start; start.run()
+   ```
+
+### mpremote (alternatywa)
 
 ```bash
 cd micropython
-mpremote connect PORT \
-  cp config.py main.py start.py : + \
-  cp -r app hw lib util www tools :
+mpremote connect PORT cp config.py main.py start.py : + cp -r app hw lib util www tools :
 mpremote connect PORT reset
 ```
 
-Po skopiowaniu na płytce powinno być: `/main.py`, `/config.py`, `/start.py`, `/app`, `/hw`, `/lib`,
-`/util`, `/www`, `/tools`. Sprawdzenie: `mpremote connect PORT ls :`.
+Sprawdzenie: `mpremote connect PORT ls :` — powinny być `main.py`, `config.py`, `start.py`,
+`app`, `hw`, `lib`, `util`, `www`, `tools`.
 
-Uwagi:
+### Autostart (`AUTORUN`)
 
-- Panel WWW serwowany jest z `/www` na flashu (pliki `*.gz`). Jeśli zmieniasz pliki w `www/`,
-  najpierw uruchom `python tools/pack_www.py` (patrz rozdział 8).
-- `config.AUTORUN = True` (domyślnie) — `main.py` sam uruchamia aplikację po włączeniu zasilania.
-- **Aktualizacja kodu na działającym urządzeniu:** aplikacja chodzi w wątkach i ma włączone WiFi,
-  co na ESP32‑S3 potrafi zrywać połączenie USB z `mpremote`/Thonny. Jeśli kopiowanie się wiesza:
-  - spróbuj kilka razy zaraz po wciśnięciu RESET, albo
-  - na czas pracy ustaw w `config.py` `AUTORUN = False` (wtedy uruchamiasz ręcznie: `import start; start.run()`),
-    a przed oddaniem urządzenia przywróć `True`, albo
-  - w ostateczności powtórz rozdział 2 (erase + firmware) i wgraj kod od nowa na czystą płytkę.
+W repo jest teraz `AUTORUN = False` w `config.py`: po włączeniu zasilania aplikacja **nie startuje sama**,
+trzeba ją odpalić z Thonny (`import start; start.run()`). Tak jest wygodniej przy programowaniu,
+bo WiFi na ESP32‑S3 potrafi zrywać połączenie USB z Thonny/mpremote.
 
-### Thonny (alternatywa)
-
-1. Narzędzia → Opcje → Interpreter: *MicroPython (ESP32)*, wybierz port.
-2. Widok → Pliki. Zaznacz po lewej `config.py`, `main.py`, `start.py`, `app`, `hw`, `lib`, `util`,
-   `www`, `tools` → prawy przycisk → *Prześlij do /*.
-3. Przy pracy w Thonny ustaw `AUTORUN = False` (i ewentualnie `START_WEBSERVER = False`),
-   a aplikację odpalaj z Shella: `import start; start.run()`.
+Gdy Patronus ma działać samodzielnie (np. zasilany z ładowarki), ustaw w `config.py`
+na płytce `AUTORUN = True` i wciśnij RESET. Żeby potem znowu wgrywać pliki, przywróć `False`
+(jeśli Thonny nie może się połączyć — wciśnij RESET i od razu Stop/Ctrl‑C w Thonny; w ostateczności
+powtórz rozdział 3 i wgraj kod od nowa).
 
 ---
 
-## 4. Karta SD i WiFi
+## 5. Karta SD i WiFi
 
-Karta SD (FAT32) montowana jest pod `/sd`. Trzymamy na niej animacje i konfigurację:
+Karta microSD (**FAT32**) montowana jest pod `/sd`:
 
 | Plik na SD | Opis |
 |------------|------|
-| `wifi.txt` | linia 1 = SSID, linia 2 = hasło (wzór: `micropython/sd/wifi.txt.example`). Opcjonalny — można ustawić przez panel WWW. |
+| `wifi.txt` | linia 1 = SSID, linia 2 = hasło (wzór: `micropython/sd/wifi.txt.example`). Opcjonalny — można ustawić w panelu WWW. |
 | `*.bin` | animacje (GIF przekonwertowany w panelu WWW na RGB565 240×240) |
-| `drawing.pgm` | ostatni zeskanowany rysunek (tworzy się sam) |
+| `drawing.pgm` | ostatni zeskanowany rysunek (tworzy się sam; przykładowy jest w `micropython/sd/`) |
 | `current.txt` | co jest aktualnie odtwarzane (tworzy się sam) |
 
-Najprościej: włóż pustą kartę FAT32, a WiFi i animacje dodaj przez panel WWW.
+Najprościej: włóż pustą kartę FAT32 (opcjonalnie z `wifi.txt`), a animacje dodaj przez panel WWW.
+
+**Sieć na warsztatach** (z listy części): SSID `codeby.org.pl`, hasło `codebywifi`.
+Wsparcie: <https://codeby.org.pl/pomoc.html>.
 
 ### Jak urządzenie łączy się z siecią
 
@@ -148,81 +182,91 @@ Najprościej: włóż pustą kartę FAT32, a WiFi i animacje dodaj przez panel W
    - hasło: `mlyny1234`,
    - adres panelu: `http://192.168.4.1/`.
 
-Aktualny tryb, SSID i adres IP pokazuje ekran WiFi (długie przytrzymanie B1, rozdział 5).
+Adres IP widać w konsoli Thonny (`WiFi STA connected: … ip=…` albo `WiFi AP: SSID=… PASS=… http://…/`)
+oraz na ekranie WiFi urządzenia (długie dotknięcie B1, rozdział 6).
 
 ---
 
-## 5. Obsługa urządzenia
+## 6. Obsługa urządzenia
 
 ### Uruchomienie
 
-Po podłączeniu zasilania pojawia się ekran ładowania (RAM, core, media, WiFi), a potem odtwarzana
+Po starcie aplikacji pojawia się ekran ładowania (RAM, core, media, WiFi), a potem odtwarzana
 jest ostatnio wybrana animacja. WiFi i panel WWW startują w tle.
 
-### Przyciski
+### Przyciski dotykowe
 
-| Przycisk | Krótkie naciśnięcie | Długie (≥ 1 s) |
-|----------|---------------------|----------------|
+| Przycisk | Krótkie dotknięcie | Długie (≥ 1 s) |
+|----------|--------------------|----------------|
 | **B1 (D0)** | poprzednia animacja | ekran WiFi (tryb, SSID, IP, RSSI) — włącz/wyłącz |
-| **B2 (D1)** | następna animacja | **skanowanie rysunku** (tryb SEEK) — włącz/wyłącz |
+| **B2 (D1)** | następna animacja | **skanowanie rysunku** (SEEK) — włącz/wyłącz |
 
-Gdy otwarty jest ekran WiFi albo trwa skanowanie, **krótkie** naciśnięcie dowolnego przycisku
-zamyka go i wraca do animacji.
+Gdy otwarty jest ekran WiFi albo trwa skanowanie, **krótkie** dotknięcie dowolnego przycisku
+zamyka go i wraca do animacji. Te same akcje są w panelu WWW (*Przyciski (symulacja)*).
 
-### Skanowanie rysunku (znacznik)
+### Skanowanie rysunku (formularz *Transmitto*)
 
-1. Wydrukuj szablon `marker-detector/assets/marker_a4_blank.png` (A4, 100% skali, bez „dopasuj do strony”, jeśli się da).
-2. Narysuj coś długopisem/flamastrem w **białym kwadracie** w środku. Nie zamazuj czterech
-   kwadratów w rogach ani trzech kresek nad ramką (wyznaczają orientację — kreski mają być u góry).
+1. Wydrukuj szablon (A4, skala 100%):
+   - `marker-detector/assets/marker_a4_blank.png` — jeden formularz na kartce,
+   - `marker-detector/assets/marker_a4_blank2.png` — dwa formularze na kartce (można przeciąć na pół).
+2. Narysuj swojego patronusa w **białym kwadracie**. Nie zamazuj czterech kwadratów w rogach ani
+   trzech kresek nad ramką (wyznaczają orientację — kreski mają być u góry).
 3. Przytrzymaj **B2** ≥ 1 s. Na ekranie pojawia się podgląd z kamery i napis **SEEK**;
    wykryte narożniki są zaznaczane krzyżykami, a pole rysunku żółtą ramką.
-4. Celuj kamerą tak, żeby cała kartka (wszystkie 4 kwadraty) była w kadrze, przy dobrym, równym świetle.
+4. Celuj kamerą tak, żeby cały formularz (wszystkie 4 kwadraty) był w kadrze, przy dobrym, równym świetle.
 5. Po wykryciu: napis **LOCK** i zielona ramka. Rysunek jest prostowany, zapisywany jako
    `/sd/drawing.pgm` i od razu wyświetlany.
-6. Aby przerwać skanowanie — krótko naciśnij dowolny przycisk albo ponownie przytrzymaj B2.
+6. Aby przerwać skanowanie — krótko dotknij dowolny przycisk albo ponownie przytrzymaj B2.
 
-Do rysunku wracasz przyciskami prev/next (jest na liście obok animacji `.bin`).
+Do rysunku wracasz przyciskami poprzednia/następna (jest na liście obok animacji `.bin`).
+Nowy skan nadpisuje poprzedni `drawing.pgm`.
 
 ---
 
-## 6. Panel WWW
+## 7. Panel WWW
 
-Otwórz w przeglądarce adres IP urządzenia (z ekranu WiFi), np. `http://192.168.0.122/`,
+Otwórz w przeglądarce adres IP urządzenia, np. `http://192.168.0.122/`,
 albo `http://192.168.4.1/` w trybie punktu dostępowego. Sekcje:
 
-- **Wgraj animację GIF** — wybierz plik GIF, podaj nazwę (np. `kot.bin`), ustaw
-  *Maks. klatek* (mniej = mniejszy plik i szybsze wgrywanie). Konwersja do 240×240 robi się
-  w przeglądarce. *Podgląd* — pokaż wynik, *Pobierz .bin* — zapisz na dysk,
-  *Wyślij na urządzenie* — wgraj na SD (z zaznaczonym *Odtwarzaj zaraz po wgraniu* od razu się włączy).
-- **Pliki na SD** — lista animacji: odtwórz albo usuń. *Odśwież* przeładowuje listę.
+- **Wgraj animację GIF** — wybierz GIF, podaj nazwę (np. `kot.bin`), ustaw *Maks. klatek*
+  (mniej = mniejszy plik i szybsze wgrywanie). Konwersja do 240×240 dzieje się w przeglądarce.
+  *Podgląd* — pokaż wynik, *Pobierz .bin* — zapisz na dysk, *Wyślij na urządzenie* — wgraj na SD
+  (z *Odtwarzaj zaraz po wgraniu* od razu się włączy).
+- **Pliki na SD** — lista animacji: *Play* albo *Usuń*. *Odśwież* przeładowuje listę.
 - **WiFi** — status, *Skanuj* sieci, wpisz SSID i hasło, *Zapisz* (z *Połącz od razu po zapisie*
-  urządzenie od razu przełącza się na nową sieć — wtedy zmienia się jego adres IP, sprawdź go na ekranie WiFi).
-- **Kamera / znacznik** — *Klatka* (pojedyncze zdjęcie), *Live* (podgląd ciągły),
-  *Wykryj* (pokazuje wykryte narożniki znacznika). Przydatne do ustawienia kamery.
-- **Zaawansowane · adres serwera** — gdy panel otwierasz z innego miejsca niż z urządzenia, wpisz tu jego adres.
+  urządzenie przełącza się na nową sieć — zmienia się wtedy jego adres IP).
+- **Kamera / znacznik** — *Klatka* (zdjęcie), *Live* (podgląd ciągły), *Wykryj* (wykryte narożniki
+  formularza). Przydatne do ustawienia kamery.
+- **Przyciski (symulacja)** — te same akcje co B1/B2: *Klik · prev*, *Przytrzymaj · WiFi*,
+  *Klik · next*, *Przytrzymaj · detekcja*.
+- **Zaawansowane · adres serwera** — gdy panel otwierasz z innego miejsca niż z urządzenia.
 
 Proste API (np. do skryptów): `GET /status`, `GET /files`, `GET /play?name=kot.bin`,
 `GET /delete?name=kot.bin`, `GET /pullplay?url=…&name=…` (pobiera plik z internetu na SD i odtwarza),
-`POST /upload?name=…&play=1`. Pliki `wifi.txt` i `current.txt` są chronione przed usunięciem.
+`POST /upload?name=…&play=1`, `POST /buttons` z JSON `{"action": "prev|next|wifi|seek"}`
+albo `{"btn": "d0|d1", "press": "short|long"}`. Pliki `wifi.txt` i `current.txt` są chronione przed usunięciem.
 
 ---
 
-## 7. Rozwiązywanie problemów
+## 8. Rozwiązywanie problemów
 
 | Objaw | Co zrobić |
 |-------|-----------|
-| `esptool` nie widzi płytki / „Failed to connect” | Wejdź w tryb bootloadera (BOOT + RESET), użyj innego kabla/portu USB. |
-| Po starcie `ImportError: no module named 'camera'` lub `'mlyny'` | Wgrany zły obraz — użyj `…XIAO_CAM-mlyny.bin` (rozdział 2). |
-| Czarny ekran | Sprawdź piny wyświetlacza (tabela w rozdz. 1). Test: `from tools import test_display` (paski kolorów). |
-| Brak animacji / błąd SD | Karta musi być FAT32 i włożona przed włączeniem. Sprawdź `mpremote connect PORT exec "import os; from hw import sd; sd.init(); print(os.listdir('/sd'))"`. |
+| esptool/Thonny nie widzi płytki, „Failed to connect” | Tryb bootloadera (BOOT + RESET), inny kabel (z danymi!) lub port USB. |
+| `ImportError: no module named 'camera'` lub `'mlyny'` | Wgrany zły obraz — użyj `…XIAO_CAM-mlyny.bin` (rozdział 3). |
+| Po włączeniu nic się nie dzieje, ekran czarny | Przy `AUTORUN = False` trzeba uruchomić `import start; start.run()` (rozdział 4). |
+| Czarny ekran mimo uruchomienia | Sprawdź piny wyświetlacza (rozdział 1). Test: `import tools.test_display` (paski kolorów). |
+| Obraz w folii jest lustrzany / obrócony | Zmień `DISPLAY_ROTATION` i `DISPLAY_HFLIP` w `config.py` (rozdział 1). |
+| Brak animacji / błąd SD | Karta FAT32, włożona przed startem. Test: `import os; from hw import sd; sd.init(); print(os.listdir('/sd'))`. |
 | Nie łączy się z WiFi | Sprawdź `wifi.txt` (SSID w 1. linii, hasło w 2.; sieć 2,4 GHz). Urządzenie przejdzie w tryb AP `mlyny-cam-…` — połącz się i ustaw sieć w panelu. |
-| `mpremote`/Thonny traci połączenie | Patrz uwagi w rozdziale 3 (`AUTORUN = False` na czas pracy). |
-| Skanowanie nie łapie LOCK | Więcej światła, cała kartka w kadrze, bez odblasków, wydruk w 100% skali, kreski orientacji u góry. Sprawdź w panelu *Kamera / znacznik → Wykryj*. |
-| Urządzenie samo się restartuje | Działa watchdog (12 s) — restart po zawieszeniu jest celowy. Jeśli się powtarza, podłącz `mpremote connect PORT` i odczytaj błędy (`config.VERBOSE = True` daje więcej logów). |
+| Thonny traci połączenie | Na czas pracy `AUTORUN = False`; w Thonny wciśnij Stop i połącz ponownie. |
+| Przyciski nie reagują | Sprawdź zasilanie i wyjście modułów dotykowych (D0/D1). Przetestuj akcje z panelu WWW. |
+| Skanowanie nie łapie LOCK | Więcej światła, cały formularz w kadrze, bez odblasków, wydruk w 100%, kreski orientacji u góry. Sprawdź w panelu *Kamera / znacznik → Wykryj*. |
+| Urządzenie samo się restartuje | Działa watchdog (12 s) — restart po zawieszeniu jest celowy. Jeśli się powtarza, odczytaj błędy w konsoli (`VERBOSE = True` w `config.py` daje więcej logów). |
 
 ---
 
-## 8. Dla programistów
+## 9. Dla programistów
 
 ### Przebudowa panelu WWW
 
@@ -236,23 +280,36 @@ mpremote connect PORT cp -r www :
 
 ### Przebudowa firmware
 
-Skrypty w `marker-detector/micropython_c/` są pisane pod kontener z ESP‑IDF, w którym:
-MicroPython jest w `/project`, to repo (`marker-detector`) w `/mlyny`, a sterownik kamery
-w `/esp32-camera` i `/camera-api`.
+Skrypty w `marker-detector/micropython_c/` są pisane pod kontener z ESP‑IDF, w którym
+MicroPython jest w `/project`, katalog `marker-detector` w `/mlyny`, a sterownik kamery
+w `/esp32-camera` i `/camera-api`:
 
 - `build_s3_oct_cam.sh` — pełny build z kamerą XIAO (to, czego używamy),
 - `rebuild_cam.sh` — szybki przyrostowy rebuild,
 - `build_s3_oct.sh` — build bez kamery.
 
 Wynik: `ports/esp32/build-ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM/firmware.bin` — wgrywasz go
-pod `0x0` jak w rozdziale 2. Opis API modułu `mlyny`: `marker-detector/micropython_c/README.md`.
+pod `0x0` jak w rozdziale 3. API modułu `mlyny`: `marker-detector/micropython_c/README.md`.
+
+### Struktura kodu (`micropython/`)
+
+```
+main.py     start (gdy AUTORUN = True)
+start.py    start.run() — wątki: gif, przyciski, marker, WiFi + web
+config.py   piny, rotacja ekranu, sieć, ścieżki
+app/        gif, marker, webserver, ui, buttons, drawing, watchdog
+hw/         display, sd, ram, camera, wifi
+lib/        st7789, sdcard, micropyserver
+util/ tools/ www/ sd/
+```
 
 ### Przydatne komendy w REPL
 
 ```python
-import start; start.run()     # uruchom aplikację (gdy AUTORUN = False)
+import start; start.run()     # uruchom aplikację
 start.ls(); start.now()       # lista animacji, co gra
 start.play("kot.bin"); start.next(); start.prev()
-from tools import test_display        # test wyświetlacza
+import tools.test_display     # test wyświetlacza
 from tools.benchmark import run; run()
+from app import buttons; buttons.simulate("seek")   # symulacja przycisku
 ```

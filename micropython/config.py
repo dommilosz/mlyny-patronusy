@@ -1,7 +1,7 @@
 """Piny i stałe sprzętowe (bez haseł — WiFi w /sd/wifi.txt)."""
 
 # True = main.py sam odpala wątki po starcie. False = tylko REPL (wygodniej w Thonny).
-AUTORUN = True
+AUTORUN = False
 
 # Co startuje w start.run(). WEBSERVER włącza WiFi — na ESP32-S3/USB
 # często zrywa połączenie z Thonny (raw-paste / execute_source).
@@ -25,8 +25,17 @@ PIN_SCK = 4
 PIN_MOSI = 5
 PIN_RESET = 6
 PIN_DC = 43
-DISPLAY_W = 240
-DISPLAY_H = 320
+# Fizyczny panel (przed obrotem)
+PANEL_W = 240
+PANEL_H = 320
+# Obrót obrazu CCW (w lewo): 0, 90, 180, 270
+DISPLAY_ROTATION = 270
+DISPLAY_HFLIP = True
+DISPLAY_VFLIP = False
+if DISPLAY_ROTATION % 180 == 90:
+    DISPLAY_W, DISPLAY_H = PANEL_H, PANEL_W
+else:
+    DISPLAY_W, DISPLAY_H = PANEL_W, PANEL_H
 
 # Przyciski XIAO D0/D1 (B1/B2 na schemacie)
 PIN_BTN_D0 = 1  # B1: short=prev, long=WiFi
@@ -47,10 +56,10 @@ SD_SCK = 7
 SD_CMD = 9
 SD_DATA = [8]
 
-# Camera / klatka na ekranie (240x240 na środku 240x320, paski czarne)
+# Camera / klatka na ekranie (240x240 na środku, paski czarne)
 FRAME = 240
-FRAME_X = (DISPLAY_W - FRAME) // 2  # 0
-FRAME_Y = (DISPLAY_H - FRAME) // 2  # 40
+FRAME_X = (DISPLAY_W - FRAME) // 2
+FRAME_Y = (DISPLAY_H - FRAME) // 2
 JPEG_QUALITY = 12
 
 # Network

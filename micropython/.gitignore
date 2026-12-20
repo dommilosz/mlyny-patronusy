@@ -1,6 +1,0 @@
-*.pgm
-ram/
-**/wifi.txt
-__pycache__/
-*.pyc
-*.dist-info/

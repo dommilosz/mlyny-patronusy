@@ -195,6 +195,26 @@ input[type=password]{width:100%;padding:10px 12px;border-radius:8px;border:1px s
         <button type="button" class="btn sec" id="camDetectBtn">Wykryj</button>
       </div>
     </section>
+
+    <section class="card">
+      <h2>Przyciski (symulacja)</h2>
+      <p class="sub" style="margin-bottom:12px">Jak B1/B2 na urządzeniu — klik = short, przytrzymanie = long</p>
+      <div class="field">
+        <label>B1 · D0</label>
+        <div class="row">
+          <button type="button" class="btn sec" data-btn-action="prev">Klik · prev</button>
+          <button type="button" class="btn" data-btn-action="wifi">Przytrzymaj · WiFi</button>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label>B2 · D1</label>
+        <div class="row">
+          <button type="button" class="btn sec" data-btn-action="next">Klik · next</button>
+          <button type="button" class="btn" data-btn-action="seek">Przytrzymaj · detekcja</button>
+        </div>
+      </div>
+      <div class="msg" id="btnToast"></div>
+    </section>
   </div>
   <p class="foot">GIF konwertowany w przeglądarce · wysyłka prosto na ESP</p>
 </div>
