@@ -42,19 +42,7 @@ Według `instrukcja - lista.pdf` (w nawiasie nazwy „magiczne” z warsztatów)
 | Formularz transportu (*Transmitto*) | wydrukowany szablon do rysowania (znacznik) |
 | Karta microSD + adapter (*Pergamin Cyfrowy*) | animacje, rysunki, konfiguracja WiFi |
 
-### Połączenia (z `micropython/config.py`)
-
-| Element            | GPIO | Pin XIAO |
-|--------------------|------|----------|
-| Wyświetlacz SCK    | 4    | D3       |
-| Wyświetlacz MOSI   | 5    | D4       |
-| Wyświetlacz RESET  | 6    | D5       |
-| Wyświetlacz DC     | 43   | D6       |
-| Przycisk B1        | 1    | D0       |
-| Przycisk B2        | 2    | D1       |
-| Karta SD           | 7/8/9 (SDMMC, wbudowane w płytkę Sense) | — |
-
-Przyciski dotykowe dają stan wysoki (3V3) przy dotknięciu (`BTN_ACTIVE_LOW = False`).
+### Orientacja obrazu
 
 Obraz jest obracany i odbijany w poziomie, żeby po odbiciu w folii był prosty:
 `DISPLAY_ROTATION = 270`, `DISPLAY_HFLIP = True` (ekran pracuje w poziomie, 320×240).
@@ -255,12 +243,12 @@ albo `{"btn": "d0|d1", "press": "short|long"}`. Pliki `wifi.txt` i `current.txt`
 | esptool/Thonny nie widzi płytki, „Failed to connect” | Tryb bootloadera (BOOT + RESET), inny kabel (z danymi!) lub port USB. |
 | `ImportError: no module named 'camera'` lub `'mlyny'` | Wgrany zły obraz — użyj `…XIAO_CAM-mlyny.bin` (rozdział 3). |
 | Po włączeniu nic się nie dzieje, ekran czarny | Przy `AUTORUN = False` trzeba uruchomić `import start; start.run()` (rozdział 4). |
-| Czarny ekran mimo uruchomienia | Sprawdź piny wyświetlacza (rozdział 1). Test: `import tools.test_display` (paski kolorów). |
+| Czarny ekran mimo uruchomienia | Sprawdź, czy wyświetlacz dobrze siedzi w płytce PCB. Test: `import tools.test_display` (paski kolorów). |
 | Obraz w folii jest lustrzany / obrócony | Zmień `DISPLAY_ROTATION` i `DISPLAY_HFLIP` w `config.py` (rozdział 1). |
 | Brak animacji / błąd SD | Karta FAT32, włożona przed startem. Test: `import os; from hw import sd; sd.init(); print(os.listdir('/sd'))`. |
 | Nie łączy się z WiFi | Sprawdź `wifi.txt` (SSID w 1. linii, hasło w 2.; sieć 2,4 GHz). Urządzenie przejdzie w tryb AP `mlyny-cam-…` — połącz się i ustaw sieć w panelu. |
 | Thonny traci połączenie | Na czas pracy `AUTORUN = False`; w Thonny wciśnij Stop i połącz ponownie. |
-| Przyciski nie reagują | Sprawdź zasilanie i wyjście modułów dotykowych (D0/D1). Przetestuj akcje z panelu WWW. |
+| Przyciski nie reagują | Sprawdź, czy moduły dotykowe są dobrze osadzone w płytce PCB. Przetestuj akcje z panelu WWW. |
 | Skanowanie nie łapie LOCK | Więcej światła, cały formularz w kadrze, bez odblasków, wydruk w 100%, kreski orientacji u góry. Sprawdź w panelu *Kamera / znacznik → Wykryj*. |
 | Urządzenie samo się restartuje | Działa watchdog (12 s) — restart po zawieszeniu jest celowy. Jeśli się powtarza, odczytaj błędy w konsoli (`VERBOSE = True` w `config.py` daje więcej logów). |
 
