@@ -9,6 +9,9 @@ Obraz odbija się w folii i wygląda, jakby unosił się w powietrzu.
 Patronusem steruje mały komputerek **XIAO ESP32S3** z kamerą (tzw. mikrokontroler).
 Patronus pokazuje animacje (GIF-y), a kamerą potrafi „przenieść” do środka Twój rysunek z kartki.
 
+> Obrazki ekranu w tej instrukcji to **symulacje** odtworzone z kodu — pokazują, co zobaczysz
+> w folii Patronusa. Na żywo kolory i ostrość mogą się trochę różnić.
+
 Spis treści:
 
 1. [Co jest w zestawie](#1-co-jest-w-zestawie)
@@ -112,6 +115,15 @@ Nie widzisz żadnego portu? Spróbuj innego kabla — niektóre kable USB tylko 
    esptool.exe --chip esp32s3 --port COM5 erase-flash
    ```
 
+   Na końcu zobaczysz mniej więcej:
+
+   ```text
+   Connected to ESP32-S3 on COM5:
+   ...
+   Erasing flash memory (this may take a while)...
+   Flash memory erased successfully in 6.1 seconds.
+   ```
+
 5. Gdy skończy, wpisz drugą komendę (znowu ze swoim portem) i naciśnij Enter.
    Ta komenda wgrywa firmware — potrwa ok. minuty:
 
@@ -119,7 +131,17 @@ Nie widzisz żadnego portu? Spróbuj innego kabla — niektóre kable USB tylko 
    esptool.exe --chip esp32s3 --port COM5 --baud 460800 write-flash 0x0 ESP32_GENERIC_S3-SPIRAM_OCT-XIAO_CAM-mlyny.bin
    ```
 
-6. Jeśli na końcu widzisz **`Hash of data verified.`** — udało się!
+6. Jeśli na końcu widzisz **`Hash of data verified.`** — udało się! Wygląda to mniej więcej tak
+   (liczby mogą być inne):
+
+   ```text
+   Writing at 0x001cc000 [==============================] 100.0% 1120000/1120000 bytes...
+   Wrote 1892224 bytes (1120000 compressed) at 0x00000000 in 24.8 seconds (610.3 kbit/s).
+   Hash of data verified.
+
+   Hard resetting via RTS pin...
+   ```
+
 7. Odłącz kabel USB i podłącz go ponownie (już **bez** trzymania przycisku B).
 
 ---
@@ -139,7 +161,15 @@ Nie widzisz żadnego portu? Spróbuj innego kabla — niektóre kable USB tylko 
    import mlyny, camera; print("OK")
    ```
 
-   Jeśli wypisze **`OK`** — wszystko gra.
+   Jeśli wypisze **`OK`** — wszystko gra. W konsoli będzie to wyglądać tak:
+
+   ```text
+   MicroPython v1.xx on 2026-xx-xx; Generic ESP32S3 module with Octal-SPIRAM with ESP32S3
+   Type "help()" for more information.
+   >>> import mlyny, camera; print("OK")
+   OK
+   >>>
+   ```
 
 ### 5.2. Prześlij pliki
 
@@ -168,8 +198,26 @@ W konsoli Thonny wpisz i naciśnij Enter:
 import start; start.run()
 ```
 
-Na ekranie Patronusa pojawi się ekran ładowania, a potem animacja. W konsoli Thonny po chwili zobaczysz
-informację o WiFi z adresem strony Patronusa (np. `http://192.168.4.1/`) — przyda się w rozdziale 8.
+Na ekranie Patronusa pojawi się **ekran ładowania**. Każda linijka to jeden etap startu:
+zielona z `+` — gotowe, żółta z `>` — w trakcie, czerwona z `!` — błąd.
+
+![Ekran ładowania](img/ekran-start.png)
+
+Po kilku sekundach zacznie się **animacja** (przy pierwszym starcie może jej nie być, dopóki nie wgrasz
+GIF-a — rozdział 8):
+
+![Animacja](img/ekran-animacja.png)
+
+W konsoli Thonny po chwili zobaczysz informację o WiFi z adresem strony Patronusa — przyda się w rozdziale 8.
+Na przykład (gdy Patronus nie zna jeszcze żadnej sieci WiFi):
+
+```text
+>>> import start; start.run()
+>>> WiFi STA connecting → (empty)
+WiFi STA failed: (empty)
+WiFi AP: SSID=mlyny-cam-A1B2C3  PASS=mlyny1234  http://192.168.4.1/
+webserver http://192.168.4.1:80/  ui=/www/index.html.gz
+```
 
 ### Żeby Patronus uruchamiał się sam
 
@@ -198,6 +246,14 @@ Przyciski są dotykowe — wystarczy dotknąć palcem.
 
 Żeby wyjść z ekranu WiFi albo przerwać skanowanie — dotknij krótko dowolny przycisk.
 
+Tak wygląda **ekran WiFi** (przytrzymanie B1). Gdy Patronus ma własną sieć (`mode: ap`):
+
+![Ekran WiFi — własna sieć Patronusa](img/ekran-wifi-ap.png)
+
+A tak, gdy jest połączony z Twoją siecią domową (`mode: sta`; `RSSI` to siła sygnału — im bliżej zera, tym lepiej):
+
+![Ekran WiFi — sieć domowa](img/ekran-wifi-dom.png)
+
 ### Przenieś swój rysunek do Patronusa
 
 1. Wydrukuj [`arkusz z markerami.png`](https://nc.atos-iks.de/index.php/s/Gd4sx3geRppJ74q/download?path=%2F&files=arkusz%20z%20markerami.png)
@@ -206,8 +262,18 @@ Przyciski są dotykowe — wystarczy dotknąć palcem.
    Nie rysuj po czarnych kwadracikach w rogach ani po trzech kreskach nad ramką — po nich kamera rozpoznaje kartkę.
 3. Dotknij i przytrzymaj **B2**. Na ekranie zobaczysz obraz z kamery i napis **SEEK** (szukam).
 4. Skieruj kamerę na kartkę tak, żeby widać było **wszystkie 4 kwadraciki** w rogach. Trzymaj kartkę prosto
-   (kreski u góry) i zadbaj o dobre światło.
-5. Gdy Patronus rozpozna kartkę, pojawi się napis **LOCK** i zielona ramka — Twój rysunek od razu pojawi się na ekranie!
+   (kreski u góry) i zadbaj o dobre światło. Znalezione kwadraciki Patronus zaznacza niebieskimi krzyżykami,
+   a pole z rysunkiem — żółtą ramką:
+
+   ![Skanowanie — SEEK](img/ekran-skanowanie.png)
+
+5. Gdy Patronus rozpozna kartkę, pojawi się napis **LOCK** i zielona ramka:
+
+   ![Kartka rozpoznana — LOCK](img/ekran-lock.png)
+
+6. Chwilę później Twój rysunek pojawi się na ekranie — wyprostowany i przycięty do białego pola:
+
+   ![Twój rysunek w Patronusie](img/ekran-rysunek.png)
 
 Do rysunku możesz wrócić przyciskami B1/B2. Nowy skan zastępuje poprzedni rysunek.
 
