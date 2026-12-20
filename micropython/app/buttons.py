@@ -154,6 +154,32 @@ class _Btn:
                 print("btn err", e)
 
 
+def simulate(action=None, btn=None, press=None):
+    """Symulacja z HTTP: action=prev|next|wifi|seek albo btn=d0|d1 + press=short|long."""
+    fn = None
+    if action:
+        key = str(action).strip().lower()
+        fn = {
+            "prev": _prev,
+            "next": _next,
+            "wifi": _show_wifi,
+            "seek": _seek_marker,
+            "marker": _seek_marker,
+            "detect": _seek_marker,
+        }.get(key)
+    else:
+        b = str(btn or "").strip().lower()
+        p = str(press or "short").strip().lower()
+        if b in ("d0", "b1", "0"):
+            fn = _show_wifi if p in ("long", "hold") else _prev
+        elif b in ("d1", "b2", "1"):
+            fn = _seek_marker if p in ("long", "hold") else _next
+    if fn is None:
+        raise ValueError("unknown button action")
+    fn()
+    return True
+
+
 def loop():
     from app import watchdog
 

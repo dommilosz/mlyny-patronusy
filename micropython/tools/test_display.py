@@ -20,7 +20,9 @@ colors = [
     ("Black", rgb565(0, 0, 0)),
 ]
 
-width, height = 240, 320
+import config
+
+width, height = config.DISPLAY_W, config.DISPLAY_H
 band = height // len(colors)
 
 for i, (name, color) in enumerate(colors):

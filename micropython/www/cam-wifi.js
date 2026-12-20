@@ -215,6 +215,36 @@
     }
   }
 
+  function btnToast(msg, ok) {
+    const el = document.getElementById("btnToast");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.className = "msg " + (ok === true ? "ok" : ok === false ? "err" : "");
+  }
+
+  async function simButton(action) {
+    btnToast("…", null);
+    try {
+      const r = await fetch(baseUrl() + "/buttons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.error || "HTTP " + r.status);
+      const labels = {
+        prev: "B1 klik · prev",
+        next: "B2 klik · next",
+        wifi: "B1 long · WiFi",
+        seek: "B2 long · detekcja",
+      };
+      btnToast(labels[action] || action, true);
+      if (action === "wifi") refreshWifi().catch(() => {});
+    } catch (err) {
+      btnToast(String(err.message || err), false);
+    }
+  }
+
   document.getElementById("wifiRefreshBtn").addEventListener("click", refreshWifi);
   document.getElementById("wifiSaveBtn").addEventListener("click", saveWifi);
   document.getElementById("wifiScanBtn").addEventListener("click", scanWifi);
@@ -232,6 +262,9 @@
   });
   document.getElementById("camLive").addEventListener("change", (e) => {
     setLive(e.target.checked);
+  });
+  document.querySelectorAll("[data-btn-action]").forEach((el) => {
+    el.addEventListener("click", () => simButton(el.getAttribute("data-btn-action")));
   });
 
   refreshWifi().then((d) => {
